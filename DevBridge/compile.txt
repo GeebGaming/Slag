@@ -1,0 +1,5 @@
+STARTED
+Warning: Assets\CrashCrew\Scripts\Drivers.cs(115,172): warning CS0414: The field 'AIDriver.goalPickup' is assigned but its value is never used
+Warning: Assets\CrashCrew\Scripts\Match.cs(19,176): warning CS0414: The field 'GameManager.streak' is assigned but its value is never used
+Warning: Assets\CrashCrew\Scripts\UI.cs(63,686): warning CS0414: The field 'HUD.hotT' is assigned but its value is never used
+FINISHED

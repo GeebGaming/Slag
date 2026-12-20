@@ -1,0 +1,146 @@
+Shader "CrashCrew/Surface"
+{
+    Properties
+    {
+        [MainColor] _BaseColor ("Color", Color) = (1,1,1,1) [MainTexture] _BaseMap ("Palette", 2D) = "white" {}
+        _Smoothness ("Smoothness", Range(0,1)) = .2 _Metallic ("Metallic", Range(0,1)) = 0 _Grain ("Surface detail", Range(0,1)) = 1 _Paint ("Car paint", Float) = 0
+        [HDR] _EmissionColor ("Emission", Color) = (0,0,0,0) _EmissionMap ("Emission palette", 2D) = "white" {}
+    }
+    SubShader
+    {
+        Tags { "RenderPipeline"="UniversalPipeline" "RenderType"="Opaque" "Queue"="Geometry" }
+        HLSLINCLUDE
+        #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+        CBUFFER_START(UnityPerMaterial)
+        float4 _BaseMap_ST; half4 _BaseColor, _EmissionColor; half _Smoothness, _Metallic, _Grain, _Paint;
+        CBUFFER_END
+        ENDHLSL
+
+        Pass
+        {
+            Name "ForwardLit" Tags { "LightMode"="UniversalForward" }
+            HLSLPROGRAM
+            #pragma target 3.5
+            #pragma vertex vert
+            #pragma fragment frag
+            #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
+            #pragma multi_compile _ _ADDITIONAL_LIGHTS
+            #pragma multi_compile_fragment _ _ADDITIONAL_LIGHT_SHADOWS
+            #pragma multi_compile_fragment _ _REFLECTION_PROBE_BLENDING
+            #pragma multi_compile_fragment _ _REFLECTION_PROBE_BOX_PROJECTION
+            #pragma multi_compile_fragment _ _REFLECTION_PROBE_ATLAS
+            #pragma multi_compile_fragment _ _SHADOWS_SOFT _SHADOWS_SOFT_LOW _SHADOWS_SOFT_MEDIUM _SHADOWS_SOFT_HIGH
+            #pragma multi_compile_fragment _ _SCREEN_SPACE_OCCLUSION
+            #pragma multi_compile_fragment _ _LIGHT_COOKIES
+            #pragma multi_compile _ _LIGHT_LAYERS
+            #pragma multi_compile _ _CLUSTER_LIGHT_LOOP
+            #pragma multi_compile_instancing
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
+
+            TEXTURE2D(_BaseMap); SAMPLER(sampler_BaseMap); TEXTURE2D(_EmissionMap); SAMPLER(sampler_EmissionMap);
+            TEXTURE2D(_SurfRoad); SAMPLER(sampler_SurfRoad); TEXTURE2D(_SurfWall); SAMPLER(sampler_SurfWall); TEXTURE2D(_SurfMacro); SAMPLER(sampler_SurfMacro);
+            half _Wet, _Dusty; half4 _DustCol, _HazeSun;
+
+            struct A { float4 p : POSITION; float3 n : NORMAL; float2 uv : TEXCOORD0; UNITY_VERTEX_INPUT_INSTANCE_ID };
+            struct V { float4 cs : SV_POSITION; float3 ws : TEXCOORD0; float3 n : TEXCOORD1; float3 os : TEXCOORD2; float3 on : TEXCOORD3; float2 uv : TEXCOORD4; UNITY_VERTEX_INPUT_INSTANCE_ID UNITY_VERTEX_OUTPUT_STEREO };
+            V vert(A i)
+            {
+                V o = (V)0; UNITY_SETUP_INSTANCE_ID(i); UNITY_TRANSFER_INSTANCE_ID(i, o); UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(o);
+                o.ws = TransformObjectToWorld(i.p.xyz); o.cs = TransformWorldToHClip(o.ws); o.n = TransformObjectToWorldNormal(i.n); float4x4 m = GetObjectToWorldMatrix();
+                // object space scaled to metres: static scenery lines up with the world, moving things carry their own grain
+                o.os = i.p.xyz * float3(length(m._m00_m10_m20), length(m._m01_m11_m21), length(m._m02_m12_m22)); o.on = i.n; o.uv = i.uv; return o;
+            }
+
+            half4 frag(V i) : SV_Target
+            {
+                UNITY_SETUP_INSTANCE_ID(i); UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(i);
+                half3 N = normalize(i.n); float dist = distance(i.ws, _WorldSpaceCameraPos); half4 pal = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, i.uv), em = SAMPLE_TEXTURE2D(_EmissionMap, sampler_EmissionMap, i.uv);
+                half3 col = _BaseColor.rgb * pal.rgb; half smooth = _Paint > .5 ? pal.a : _Smoothness, metal = _Paint > .5 ? em.a : _Metallic, occ = 1;
+
+                float3 an = abs(i.on); float2 uv; float3 T, B;
+                if (an.y > an.x && an.y > an.z) { uv = i.os.xz; T = float3(1,0,0); B = float3(0,0,1); } else if (an.x > an.z) { uv = i.os.zy; T = float3(0,0,1); B = float3(0,1,0); } else { uv = i.os.xy; T = float3(1,0,0); B = float3(0,1,0); }
+                half ground = step(.9, N.y) * step(i.ws.y, .35) * (1 - _Paint), up = saturate(N.y); half near = saturate(1.15 - dist / 90);
+                half4 macro = SAMPLE_TEXTURE2D(_SurfMacro, sampler_SurfMacro, uv / 61), mid = SAMPLE_TEXTURE2D(_SurfMacro, sampler_SurfMacro, uv.yx / 13.7 + .37);
+
+                half4 s; half bump;
+                if (ground > .5) { half4 a = SAMPLE_TEXTURE2D(_SurfRoad, sampler_SurfRoad, uv / 4.3), b = SAMPLE_TEXTURE2D(_SurfRoad, sampler_SurfRoad, float2(uv.x * .8 - uv.y * .6, uv.x * .6 + uv.y * .8) / 11.9); s = a * .62 + b * .38; bump = lerp(.55, 1.1, _Dusty); }
+                else { s = SAMPLE_TEXTURE2D(_SurfWall, sampler_SurfWall, uv / (_Paint > .5 ? 1.7 : 3.1)); bump = _Paint > .5 ? (pal.a > .9 ? 0 : .035) : .45; }
+                half g = _Grain;
+                col *= lerp(1, s.r * 2, g * (ground > .5 ? .62 : _Paint > .5 ? .06 : .5)); col *= lerp(1, .72 + .56 * macro.r, g * (_Paint > .5 ? 0 : .9)); smooth = saturate(smooth + (s.g - .5) * .32 * g * (1 - metal));
+
+                if (_Paint > .5)
+                {   // road dirt settles low on the body and dulls the clear coat
+                    half grime = saturate((.95 - i.os.y) * 1.1) * smoothstep(.36, .72, mid.g) * .42 * step(.05, dot(pal.rgb, 1)) * step(pal.a, .9); col = lerp(col, _DustCol.rgb * .55, grime); smooth *= 1 - grime * .75;
+                }
+                else if (ground > .5)
+                {
+                    half stain = smoothstep(.56, .8, mid.b) * (1 - _Dusty); col *= 1 - stain * .42; smooth += stain * .16;
+                    half pud = smoothstep(.53, .68, macro.b * .74 + mid.r * .2 + s.r * .06) * _Wet; col *= lerp(1, .7, _Wet); col *= 1 - pud * .2; smooth = lerp(smooth, .46 + s.g * .2, _Wet); smooth = lerp(smooth, .91, pud); bump *= 1 - pud * .92;
+                }
+                else
+                {
+                    half streak = SAMPLE_TEXTURE2D(_SurfMacro, sampler_SurfMacro, float2(uv.x / 19, uv.y / 90)).a; half side = 1 - up; col *= 1 - side * smoothstep(.5, .82, streak) * .24 * g;
+                    half low = side * saturate(1 - i.ws.y / 2.2) * (.35 + .65 * mid.g) * g; col = lerp(col, _DustCol.rgb * .5, low * .5); occ = 1 - low * .3; smooth = lerp(smooth, max(smooth, .55), _Wet * up * .8 * g);
+                }
+                half2 nt = (s.ba * 2 - 1) * bump * near * g; N = normalize(N + TransformObjectToWorldDir(T) * nt.x + TransformObjectToWorldDir(B) * nt.y);
+
+                InputData d = (InputData)0; d.positionWS = i.ws; d.positionCS = i.cs; d.normalWS = N; d.viewDirectionWS = GetWorldSpaceNormalizeViewDir(i.ws); d.shadowCoord = TransformWorldToShadowCoord(i.ws); d.bakedGI = SampleSH(N); d.normalizedScreenSpaceUV = GetNormalizedScreenSpaceUV(i.cs); d.shadowMask = half4(1,1,1,1);
+                SurfaceData f = (SurfaceData)0; f.albedo = col; f.metallic = metal; f.smoothness = saturate(smooth); f.occlusion = occ; f.alpha = 1; f.emission = _EmissionColor.rgb * em.rgb;
+                half3 c = UniversalFragmentPBR(d, f).rgb;
+                // distance haze that brightens toward the sun
+                float k = unity_FogParams.x * dist; half haze = (1 - saturate(exp2(-k * k))) * lerp(1, .62, saturate((i.ws.y - 12) / 110)); half toward = pow(saturate(dot(-d.viewDirectionWS, _MainLightPosition.xyz)), 6); c = lerp(c, unity_FogColor.rgb + _HazeSun.rgb * toward, haze); return half4(c, 1);
+            }
+            ENDHLSL
+        }
+        Pass
+        {
+            Name "ShadowCaster" Tags { "LightMode"="ShadowCaster" } ZWrite On ZTest LEqual ColorMask 0
+            HLSLPROGRAM
+            #pragma target 3.5
+            #pragma vertex vert
+            #pragma fragment frag
+            #pragma multi_compile_instancing
+            #pragma multi_compile_vertex _ _CASTING_PUNCTUAL_LIGHT_SHADOW
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Shadows.hlsl"
+            float3 _LightDirection, _LightPosition; struct A { float4 p : POSITION; float3 n : NORMAL; UNITY_VERTEX_INPUT_INSTANCE_ID };
+            float4 vert(A i) : SV_POSITION
+            {
+                UNITY_SETUP_INSTANCE_ID(i); float3 w = TransformObjectToWorld(i.p.xyz), n = TransformObjectToWorldNormal(i.n);
+                #if _CASTING_PUNCTUAL_LIGHT_SHADOW
+                float3 l = normalize(_LightPosition - w);
+                #else
+                float3 l = _LightDirection;
+                #endif
+                return ApplyShadowClamping(TransformWorldToHClip(ApplyShadowBias(w, n, l)));
+            }
+            half4 frag() : SV_Target { return 0; }
+            ENDHLSL
+        }
+        Pass
+        {
+            Name "DepthOnly" Tags { "LightMode"="DepthOnly" } ZWrite On ColorMask R
+            HLSLPROGRAM
+            #pragma target 3.5
+            #pragma vertex vert
+            #pragma fragment frag
+            #pragma multi_compile_instancing
+            struct A { float4 p : POSITION; UNITY_VERTEX_INPUT_INSTANCE_ID }; struct V { float4 cs : SV_POSITION; };
+            V vert(A i) { V o; UNITY_SETUP_INSTANCE_ID(i); o.cs = TransformObjectToHClip(i.p.xyz); return o; }
+            half frag(V i) : SV_Target { return i.cs.z; }
+            ENDHLSL
+        }
+        Pass
+        {
+            Name "DepthNormals" Tags { "LightMode"="DepthNormals" } ZWrite On
+            HLSLPROGRAM
+            #pragma target 3.5
+            #pragma vertex vert
+            #pragma fragment frag
+            #pragma multi_compile_instancing
+            struct A { float4 p : POSITION; float3 n : NORMAL; UNITY_VERTEX_INPUT_INSTANCE_ID }; struct V { float4 cs : SV_POSITION; float3 n : TEXCOORD0; };
+            V vert(A i) { V o; UNITY_SETUP_INSTANCE_ID(i); o.cs = TransformObjectToHClip(i.p.xyz); o.n = TransformObjectToWorldNormal(i.n); return o; }
+            half4 frag(V i) : SV_Target { return half4(normalize(i.n), 0); }
+            ENDHLSL
+        }
+    }
+}
