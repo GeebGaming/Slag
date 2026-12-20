@@ -1,3 +1,0 @@
-# 02 · Browser check
-
-With Web active, run **Deadlock > 02 - Build browser probe**. This runs check 01 first, then builds only BrowserProbe. Serve the Builds/Probe directory over HTTP or HTTPS. For a trusted local network test you can run `python -m http.server 8080 --directory Builds/Probe` from the project directory. Open the host address on desktop Chrome, Android Chrome and iOS Safari. Record the OS, browser version and FPS on each. Verify three colored pillars on a plane, a responsive status button, one increment per click or tap, color cycling, rotation and successful reload. This probe is separate from the main game scene list.

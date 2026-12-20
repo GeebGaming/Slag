@@ -1,7 +1,0 @@
-{
-  "name":"Deadlock.EditTests",
-  "references":["Deadlock.Runtime","UnityEngine.UI","Unity.InputSystem","Unity.TextMeshPro"],
-  "optionalUnityReferences":["TestAssemblies"],
-  "includePlatforms":["Editor"],
-  "autoReferenced":false
-}

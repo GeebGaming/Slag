@@ -1,8 +1,0 @@
-{
-  "name": "deadlock",
-  "productName": "Deadlock",
-  "version": "1.0.0",
-  "description": "Urban vehicle combat roguelite",
-  "private": true,
-  "main": "main.cjs"
-}
