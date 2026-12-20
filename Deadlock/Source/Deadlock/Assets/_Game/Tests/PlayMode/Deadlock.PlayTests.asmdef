@@ -1,0 +1,6 @@
+{
+  "name":"Deadlock.PlayTests",
+  "references":["Deadlock.Runtime","UnityEngine.UI","Unity.InputSystem","Unity.TextMeshPro"],
+  "optionalUnityReferences":["TestAssemblies"],
+  "autoReferenced":false
+}

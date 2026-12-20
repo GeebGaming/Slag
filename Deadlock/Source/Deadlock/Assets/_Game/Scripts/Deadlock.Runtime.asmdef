@@ -1,0 +1,6 @@
+{
+  "name":"Deadlock.Runtime",
+  "rootNamespace":"Deadlock",
+  "references":["Unity.InputSystem","UnityEngine.UI","Unity.TextMeshPro"],
+  "autoReferenced":true
+}

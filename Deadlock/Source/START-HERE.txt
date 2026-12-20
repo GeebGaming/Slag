@@ -1,0 +1,39 @@
+DEADLOCK  /  OVERDRIVE
+Source guide
+
+PLAY THE MERGE
+Open Player/dist/index.html in a WebGL 2 desktop browser. For phone testing,
+serve the same folder over HTTP or use the browser upload. The Windows
+edition uses this same game in the original Deadlock desktop runtime.
+
+CUSTOMIZE IN UNITY
+Keep Deadlock and Player beside each other. Add the Deadlock folder in
+Unity Hub. Use the project's Unity version, 6000.3.31f1. Once import finishes,
+choose Deadlock > Merged game > Arena setup in the top menu.
+
+Set the layout, width, ramp density, boost pads and stunt rings. Preview in
+browser opens the customized bundle. Export jam ZIP writes
+Deadlock/Builds/Deadlock-Merged.zip. You can also change the arena inside
+the game. The web preview and export use Player/dist directly.
+
+WHAT EACH FOLDER DOES
+Player is the editable Three.js project containing the entire merged game.
+Its README lists every system and the commands to rebuild the release.
+
+Deadlock is the supplied native Unity source plus the new browser arena
+editor. Pressing Play in Bootstrap or using the old native build commands
+runs the original Unity version. The new vehicle simulation and missions
+are implemented in Player. Unity's native scenes have their own controls
+and docs. The arena tool has been tested with a C# harness, not in Unity.
+
+CrashCrewReference contains 49 C# scripts recovered from the supplied
+Crash Crew Windows build and compiled for verification. Keep them outside
+Assets. That ZIP contained a built game without its Unity editor project.
+These files let the team inspect its tuning and logic alongside the port.
+
+The merge keeps the Deadlock models, menus, sounds, garage, perks and
+ten-round campaign. It adapts Crash Crew's Salvage Yard, jump routes,
+signature bonuses, supply crates, explosions, objective types,
+reinforcements, route choices and boss wager. Crash Crew's full roster,
+three-act map, all road events and all weapon types were outside this
+selection. The new aerial controls use original arcade physics.

@@ -1,0 +1,7 @@
+<svg viewBox="0 0 256 256" width="256" height="256" xmlns="http://www.w3.org/2000/svg">
+  <path fill="#0b121e" d="M28 7H228L249 28V228L228 249H28L7 228V28Z"/>
+  <g transform="translate(90,38) skewX(-10) scale(2)">
+    <path fill="#fff5dd" d="M0 0H42L55 13V77L42 90H0V49H19V72H36V18H19V41H0Z"/>
+    <path fill="#ff642f" d="M-20 16H-4V33H-20ZM-20 38H23V52H-20ZM-20 57H-4V74H-20Z"/>
+  </g>
+</svg>

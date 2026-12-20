@@ -1,0 +1,29 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a5cbcf64ed5f1f74f9b517316873ceb6, type: 3}
+  m_Name: laminate
+  m_EditorClassIdentifier:
+  data:
+    id: laminate
+    title: Laminate
+    detail: Light armor, +6% resistance with no mass penalty
+    category: Armor
+    rarity: 2
+    weight: 14
+    cap: 2
+    choice: 0
+    effect: 0
+    locked: 1
+    mods:
+    - stat: 14
+      op: 0
+      value: 0.06

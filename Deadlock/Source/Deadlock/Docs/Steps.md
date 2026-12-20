@@ -1,0 +1,58 @@
+# Sequential checks
+- 02 Web test scene, UI interaction and loading template · Web C# compilation and cumulative managed checks passed.
+- 03 Scene lifecycle and state machine · Web C# compilation and cumulative managed checks passed.
+- 04 Seeded urban arena and generation tools · Web C# compilation and cumulative managed checks passed.
+- 05 Cover, barriers and wall collision layers · Web C# compilation and cumulative managed checks passed.
+- 06 Spawn clearance and team distribution · Web C# compilation and cumulative managed checks passed.
+- 07 Clearance-aware road graph and path requests · Web C# compilation and cumulative managed checks passed.
+- 08 Chassis definitions and reusable vehicle prefab · Web C# compilation and cumulative managed checks passed.
+- 09 Arcade physics and drift model · Web C# compilation and cumulative managed checks passed.
+- 10 Input System bindings and focus cancellation · Web C# compilation and cumulative managed checks passed.
+- 11 Multi-pointer driving controls · Web C# compilation and cumulative managed checks passed.
+- 12 Chase camera obstruction and velocity damping · Web C# compilation and cumulative managed checks passed.
+- 13 Nitro and stranded recovery · Web C# compilation and cumulative managed checks passed.
+- 14 Five vehicle classes and shared prefab variants · Web C# compilation and cumulative managed checks passed.
+- 15 Damage attribution and health events · Web C# compilation and cumulative managed checks passed.
+- 16 Impact direction, mass and cooldowns · Web C# compilation and cumulative managed checks passed.
+- 17 Weapon mounts, ammunition and reloads · Web C# compilation and cumulative managed checks passed.
+- 18 Target assistance and occlusion · Web C# compilation and cumulative managed checks passed.
+- 09 and 11 regression fixes for speed caps and hybrid touch · Web C# compilation and cumulative managed checks passed.
+- 19 Hitscan fire, tracer pool and reload loop · Web C# compilation and cumulative managed checks passed.
+- 20 Secondary weapons and pooled explosive simulation · Web C# compilation and cumulative managed checks passed.
+- 21 Vehicle damage stages and wreck lifecycle · Web C# compilation and cumulative managed checks passed.
+- 22 Shared AI vehicle commands · Web C# compilation and cumulative managed checks passed.
+- 23 Road following, cornering speed and obstacle detection · Web C# compilation and cumulative managed checks passed.
+- 24 Team-aware threat scoring and target lock · Web C# compilation and cumulative managed checks passed.
+- 25 Tactics and difficulty profiles · Web C# compilation and cumulative managed checks passed.
+- 26 Seeded run and build lifetime · Web C# compilation and cumulative managed checks passed.
+- 27 Round spawning, elimination and transitions · Web C# compilation and cumulative managed checks passed.
+- 28 Difficulty budgets and seeded bot equipment · Web C# compilation and cumulative managed checks passed.
+- 29 Combat XP, queued levels and clean reward attribution · Web C# compilation and cumulative managed checks passed.
+- 30 Reversible stat modifiers · Web C# compilation and cumulative managed checks passed.
+- 31 Forty weighted upgrade definitions · Web C# compilation and cumulative managed checks passed.
+- 32 Weighted draft, eligibility and scrap fallback · Web C# compilation and cumulative managed checks passed.
+- 33 Apply upgrades to players and AI once per selection · Web C# compilation and cumulative managed checks passed.
+- 34 Directional armor, wear and handling costs · Web C# compilation and cumulative managed checks passed.
+- 35 Weapon evolution recipe and barrel attachments · Web C# compilation and cumulative managed checks passed.
+- 36 Collectibles, arena drops and AI pickup pursuit · Web C# compilation and cumulative managed checks passed.
+- 27 Team slot regression across all grid sizes · Web C# compilation and cumulative managed checks passed.
+- 37 Garage, deterministic inventory and purchases · Web C# compilation and cumulative managed checks passed.
+- 19 and 35 Self-occlusion and duplicate equip corrections · Web C# compilation and cumulative managed checks passed.
+- 38 Persistent rewards and new playstyles · Web C# compilation and cumulative managed checks passed.
+- 39 Versioned browser save, fallback and migration · Web C# compilation and cumulative managed checks passed.
+- 40 Two boss loadouts and telegraphed shockwaves · Web C# compilation and cumulative managed checks passed.
+- 41 Front end, vehicle showcase and permanent garage · Web C# compilation and cumulative managed checks passed.
+- 42 Combat HUD, reticle and live telemetry · Web C# compilation and cumulative managed checks passed.
+- 43 Upgrade cards and queued rewards · Web C# compilation and cumulative managed checks passed.
+- 44 Minimap, armor direction feedback and hostile markers · Web C# compilation and cumulative managed checks passed.
+- 45 Defeat and victory summaries with restart · Web C# compilation and cumulative managed checks passed.
+- 46 Pause and persistent accessibility and graphics controls · Web C# compilation and cumulative managed checks passed.
+- 47 Blender vehicle mesh pipeline and mount validation · Web C# compilation and cumulative managed checks passed.
+- 48 Urban skyline, road markings, lights and cover art · Web C# compilation and cumulative managed checks passed.
+- 49 Particle budget, muzzle flashes, wreck smoke and tire trails · Web C# compilation and cumulative managed checks passed.
+- 50 Original audio loops, pooled channels and browser activation · Web C# compilation and cumulative managed checks passed.
+- 51 Economy and combat balance tests · Web C# compilation and cumulative managed checks passed.
+- 52 Navigation profiling, adaptive quality and frame budgets · Web C# compilation and cumulative managed checks passed.
+- 53 Test assemblies, 100 state sequences and release compilation · Web C# compilation and cumulative managed checks passed.
+- 54 Web development launcher and browser shell tests, player blocked · Web C# compilation and cumulative managed checks passed.
+- 55 Production Web packaging and jam submission fields, release execution blocked · Web C# compilation and cumulative managed checks passed.

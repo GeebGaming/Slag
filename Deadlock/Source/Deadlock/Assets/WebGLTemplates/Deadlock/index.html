@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0b121e">
+<title>DEADLOCK</title>
+<style>
+:root{background:#0b121e;color:#f5f1e6;--hot:#ff6130;font:600 clamp(11px,1.8vmin,14px)/1.45 monospace}
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;overscroll-behavior:none}
+body{position:fixed;inset:0;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;touch-action:none}
+canvas{width:100%;height:100%;outline:0;display:block;touch-action:none}
+#splash{position:absolute;inset:0;display:grid;place-items:center;background:radial-gradient(ellipse at 50% 42%,#1b2d44,transparent 80%),#0b121e;padding:max(12px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) max(12px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left))}
+#splash[hidden],[hidden]{display:none}
+main{width:min(100%,75vw,94vh,680px)}
+header,.readout{display:flex;align-items:center;justify-content:space-between;gap:.9em;letter-spacing:.1em}
+header{color:#aabdd2;letter-spacing:.23em}
+header::before{content:"";transform:skew(-20deg);background:repeating-linear-gradient(90deg,var(--hot) 0 8px,transparent 8px 12px);width:44px;height:.9em}
+header::after{content:"";height:1px;flex:1;background:#8294ac60}
+svg{display:block;width:100%;margin:clamp(12px,3.2vh,26px) 0 clamp(18px,5vh,42px)}
+.track{height:6px;overflow:hidden;background:#394959;transform:skew(-20deg)}
+#fill{width:100%;height:100%;transform-origin:left;transform:scaleX(0);background:var(--hot)}
+.readout{margin-top:10px}
+#percent{color:var(--hot)}
+#detail{margin:.4em 0 1em;font-weight:400;line-height:1.4;color:#c3d0df}
+button{background:var(--hot);color:#0b121e;border:none;padding:12px 24px;font:inherit;min-height:46px;letter-spacing:.1em;cursor:pointer;touch-action:manipulation}
+button:focus-visible{outline:3px solid white;outline-offset:3px}
+@media(max-height:320px){main{width:min(95%,82vh)}svg{margin:8px 0 14px}header{display:none}}
+</style>
+</head>
+<body>
+<canvas id="unity-canvas" tabindex="0" width="{{{ WIDTH }}}" height="{{{ HEIGHT }}}" aria-label="Deadlock vehicle arena"></canvas>
+<div id="splash">
+<main>
+<header>DEADLOCK CITY</header>
+<svg viewBox="0 0 503 94" role="img" aria-label="Deadlock">
+<g transform="translate(16 2) skewX(-10)" fill="currentColor" fill-rule="evenodd">
+<path id="d" d="M0 0H42L55 13V77L42 90H0V49H19V72H36V18H19V41H0Z"/>
+<path d="M62 0H112V18H81V36H107V53H81V72H112V90H62Z"/>
+<path d="M129 0H166L178 90H158L156 71H138L136 90H116ZM144 18L140 54H154L150 18Z"/>
+<use href="#d" x="184"/>
+<g fill="#ff6130">
+<path d="M246 0H265V72H291V90H246Z"/>
+<path d="M310 0H341L353 12V78L341 90H310L298 78V12ZM317 18V72H334V18Z"/>
+<path d="M372 0H402L414 12V34H395V18H379V72H395V56H414V78L402 90H372L360 78V12Z"/>
+<path d="M421 0H440V35H445L461 0H482L460 44L483 90H461L445 53H440V90H421Z"/>
+</g></g>
+</svg>
+<div class="track" aria-hidden="true"><div id="fill"></div></div>
+<div class="readout"><span id="status" role="status">LOADING ARENA</span><span id="percent">0%</span></div>
+<div id="failure" hidden>
+<p id="detail">Check your connection and try again.</p>
+<button id="retry" type="button">RETRY</button>
+</div>
+</main>
+</div>
+<script>
+(() => {
+  const byId = id => document.getElementById(id);
+  const canvas = byId('unity-canvas');
+  const splash = byId('splash');
+  const touch = navigator.maxTouchPoints > 0;
+  let failed = false;
+  let progress = 0;
+  let watchdog;
+  function fail(reason) {
+    console.error(reason);
+    if (failed) return;
+    failed = true;
+    clearTimeout(watchdog);
+    splash.hidden = false;
+    byId('status').textContent = 'LOAD FAILED';
+    byId('percent').hidden = true;
+    byId('failure').hidden = false;
+    if (/webgl|webassembly/i.test(String(reason)))
+      byId('detail').textContent = 'Check WebGL and WebAssembly support in your browser.';
+    byId('retry').focus();
+  }
+  function display(value) {
+    if (failed) return;
+    if (Number.isFinite(value)) progress = Math.max(progress, Math.min(1, value));
+    byId('fill').style.transform = 'scaleX(' + progress + ')';
+    byId('percent').textContent = Math.floor(progress * 100) + '%';
+    clearTimeout(watchdog);
+    watchdog = setTimeout(() => fail('Loading timed out'), 120000);
+  }
+  byId('retry').onclick = () => location.reload();
+  canvas.addEventListener('contextmenu', e => e.preventDefault());
+  canvas.addEventListener('pointerdown', () => canvas.focus({preventScroll:true}));
+  const config = {
+    arguments: [],
+    dataUrl: "Build/{{{ DATA_FILENAME }}}",
+    frameworkUrl: "Build/{{{ FRAMEWORK_FILENAME }}}",
+#if USE_THREADS
+    workerUrl: "Build/{{{ WORKER_FILENAME }}}",
+#endif
+#if USE_WASM
+    codeUrl: "Build/{{{ CODE_FILENAME }}}",
+#endif
+#if SYMBOLS_FILENAME
+    symbolsUrl: "Build/{{{ SYMBOLS_FILENAME }}}",
+#endif
+    streamingAssetsUrl: "StreamingAssets",
+    companyName: {{{ JSON.stringify(COMPANY_NAME) }}},
+    productName: {{{ JSON.stringify(PRODUCT_NAME) }}},
+    productVersion: {{{ JSON.stringify(PRODUCT_VERSION) }}},
+    devicePixelRatio: Math.min(window.devicePixelRatio || 1, touch ? 1.25 : 1.5),
+    autoSyncPersistentDataPath: true,
+    showBanner: (message, kind) => kind === 'error' ? fail(message) : console.warn(message)
+  };
+  const script = document.createElement('script');
+  script.src = "Build/{{{ LOADER_FILENAME }}}";
+  script.onerror = () => fail('The game loader is unavailable');
+  script.onload = async () => {
+    try {
+      await createUnityInstance(canvas, config, display);
+      clearTimeout(watchdog);
+      if (!failed) {
+        splash.hidden = true;
+        canvas.focus({preventScroll:true});
+      }
+    } catch (error) { fail(error); }
+  };
+  display(0);
+  document.body.appendChild(script);
+})();
+</script>
+</body>
+</html>
