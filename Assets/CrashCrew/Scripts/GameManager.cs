@@ -59,9 +59,11 @@ namespace CrashCrew
 
         public void NewRun(int seed, bool daily)
         {
-            match = false;             run = new RunState { seed = seed, car = car, paint = paint, heat = heat, daily = daily, scrap = 25 }; run.weapons[daily ? (int)GameTuning.I.vehicles[car].weapon : Career.Starter(car)] = 1; PlayerPrefs.SetInt("lastCar", car); map = run.Map(); OpenMap();
+            match = false; if (!Coop.Starting) Coop.Leave(); run = new RunState { seed = seed, car = car, paint = paint, heat = heat, daily = daily, scrap = 25 }; run.weapons[daily ? (int)GameTuning.I.vehicles[car].weapon : Career.Starter(car)] = 1; PlayerPrefs.SetInt("lastCar", car); map = run.Map(); OpenMap();
         }
-        public void Continue() { match = false; run = RunState.Load(); if (run == null) { ShowMenu(); return; } map = run.Map(); OpenMap(); }
+        /// <summary>Couch co-op run in the SWAT van for everyone who joined.</summary>
+        public void NewCoopRun() { car = 5; paint = 0; Coop.Starting = true; NewRun(UnityEngine.Random.Range(1, 99999999), false); Coop.Starting = false; run.coop = Coop.Players.Count; run.scrap = 25 + 10 * (run.coop - 1); }
+        public void Continue() { match = false; Coop.Leave(); run = RunState.Load(); if (run == null) { ShowMenu(); return; } map = run.Map(); OpenMap(); }
         public void OpenMap() { phase = Phase.Map; Time.timeScale = 1; Time.fixedDeltaTime = .02f; run.Save(); HUD.Show(false); if (stageCar) Destroy(stageCar); AudioMan.Music("music_menu"); Menu.I.Map(); }
         public bool CanEnter(MapNode n) { if (n.row != run.row + 1) return false; return run.row < 0 || map[run.row, run.col].next.Contains(n.col); }
 
@@ -85,7 +87,7 @@ namespace CrashCrew
             bool vale = run.vale && node.type != NodeType.Boss; if (vale) { run.vale = false; run.valeSeen = true; Arena.ValeFound = true; }
             for (int i = 0; i < 4; i++) { DropArena(); SetArena(Arena.Generate(vale ? 4 : run.act, r.Next(1 << 20))); if (arena.nav.Reachable > 330) break; } // reject layouts that strand too much floor
             arena.SpawnPickups(); arena.SpawnExtras(); if (!vale && !run.valeSeen && !run.vale && node.type != NodeType.Boss && run.Rng(88).NextDouble() < .3f) { Vector3 far = Vector3.zero; for (int i = 0; i < 30; i++) { var q = arena.nav.Random(); if (q.y < .5f && q.magnitude > far.magnitude && (q - arena.playerStart).magnitude > 60) far = q; } if (far != Vector3.zero) RuneStone.Create(arena.transform, far, Mathf.Atan2(-far.x, -far.z) * Mathf.Rad2Deg, true); }
-            var p = arena.nav.Nearest(arena.playerStart); var m = run.Build(); float max = run.MaxHealth; player = Vehicle.Spawn(T.vehicles[run.car], GameTuning.Paints[run.paint], p + Vector3.up * .6f, Quaternion.LookRotation(new Vector3(-p.x, 0, -p.z) + Vector3.forward * .01f), "YOU", true, m, max, 0, MyKit(run.car)); player.health = max * run.hp; player.RefreshPlates(); player.RestoreDamage(run.flats, run.panels);
+            var p = arena.nav.Nearest(arena.playerStart); var m = run.Build(); float max = run.MaxHealth; player = Vehicle.Spawn(run.coop > 0 ? Coop.VanDef : T.vehicles[run.car], run.coop > 0 ? new Color(.08f, .1f, .16f) : GameTuning.Paints[run.paint], p + Vector3.up * .6f, Quaternion.LookRotation(new Vector3(-p.x, 0, -p.z) + Vector3.forward * .01f), run.coop > 0 ? "SWAT VAN" : "YOU", true, m, max, 0, MyKit(run.car)); if (run.coop > 0) SwatVan.Fit(player); player.health = max * run.hp; player.RefreshPlates(); player.RestoreDamage(run.flats, run.panels);
             int sig = (int)player.def.weapon; if (run.weapons[sig] > 0) player.Give(sig, run.weapons[sig]); for (int i = 0; i < GameTuning.Guns; i++) if (i != sig && run.weapons[i] > 0) player.Give(i, run.weapons[i]);
             player.gameObject.AddComponent<PlayerDriver>(); vehicles.Add(player); enc = Encounter.Create(this, node.type); cam.target = player; cam.Snap(); Menu.I.Hide(); HUD.Show(true); HUD.I.Bind(player); AudioMan.Music("music_battle"); StartCoroutine(Intro());
         }

@@ -11,7 +11,7 @@ namespace CrashCrew
     {
         public float armor = 1, damage = 1, mg = 1, special = 1, speed = 1, accel = 1, ram = 1, turbo = 1, recharge = 1, taken = 1, healOnKill, regen;
         public float crit, critMult = 2, burn, shock, chill, blast, ramHeal, ramBlast, trail, magnet = 1, scrap = 1, slam, thorns, barrier, leech, freeShot, reflex = 1, tire = 1, boostGuard = 1, rage, mineDamage = 1, luck;
-        public int xray, mirror, mines, extraShots, drones, charges, mineCluster;
+        public int flail, xray, mirror, mines, extraShots, drones, charges, mineCluster;
     }
 
     public class Upgrade
@@ -32,6 +32,7 @@ namespace CrashCrew
             U(R, "weldr", "SELF-WELDER", "Repair 1.5 armor per second when out of combat", m => m.regen += 1.5f, 2), U(R, "cluster", "CLUSTER MINES", "Mines burst into 3 bomblets, +40% mine damage", m => { m.mineCluster += 3; m.mineDamage += .4f; }, 2), U(R, "spare", "SPARE MAGAZINE", "Every weapon holds one more charge", m => m.charges += 1, 2), U(R, "dozer", "BLAST PLOW", "Ramming sets off an explosion", m => m.ramBlast += 22), U(R, "spite", "SPITE SPIKES", "Rivals that ram you take the damage back", m => m.thorns += 1, 2),
             U(C, "mirror", "REARVIEW CAM", "Live rear view on your screen, with a warning before anyone rams you", m => m.mirror += 1, 1),
             U(R, "xray", "X-RAY VISION", "Your roof gun camera gets night vision and sees rival cars through walls", m => m.xray += 1, 1),
+            U(R, "flail", "WRECKING FLAIL", "Tow a spiked ball on a chain. Whip it into rivals: the faster it swings, the harder it hits", m => m.flail += 1, 2),
             U(R, "runflat", "RUN-FLATS", "Tires take 80% more punishment, and bare rims slow you less", m => m.tire += .8f, 2),
             U(R, "reflex", "QUICK REFLEXES", "Slow motion lasts 50% longer, and close calls repair 10 armor", m => m.reflex += .5f, 2),
             U(E, "drone", "GUN DRONE", "A drone orbits your car and shoots rivals", m => m.drones += 1), U(E, "echo", "ECHO CHAMBER", "30% chance a weapon fires without using a charge", m => m.freeShot += .3f, 2), U(E, "leech", "OIL LEECH", "Repair 3% of all damage you deal", m => m.leech += .03f, 2), U(E, "rage", "REDLINE", "Deal up to 80% more damage as armor drops", m => m.rage += .8f, 2),
@@ -59,13 +60,13 @@ namespace CrashCrew
     public class RunState
     {
         public const int Acts = 3, Rows = 7, Cols = 5, MaxWeapons = 3;
-        public int seed, car, paint, heat, act, row = -1, col = 2, scrap, kills, fights, rerolls; public float hp = 1, time; public bool daily, bet, vale, valeSeen; public List<string> ups = new List<string>(); public int[] weapons = new int[GameTuning.Guns]; public List<int> path = new List<int>(); public List<int> seen = new List<int>();
+        public int coop, seed, car, paint, heat, act, row = -1, col = 2, scrap, kills, fights, rerolls; public float hp = 1, time; public bool daily, bet, vale, valeSeen; public List<string> ups = new List<string>(); public int[] weapons = new int[GameTuning.Guns]; public List<int> path = new List<int>(); public List<int> seen = new List<int>();
 
         public int Depth { get { return act * Rows + Mathf.Max(0, row); } }
         public int Count(string id) { int n = 0; foreach (var u in ups) if (u == id) n++; return n; }
         public int WeaponCount { get { int n = 0; foreach (int l in weapons) if (l > 0) n++; return n; } }
         public Mods Build() { var m = new Mods(); foreach (var u in ups) Upgrade.Get(u).apply(m); m.speed = Mathf.Max(.6f, m.speed); return m; }
-        public float MaxHealth { get { return GameTuning.I.vehicles[car].armor * GameTuning.I.armorScale * Build().armor; } }
+        public float MaxHealth { get { return (coop > 0 ? Coop.VanDef.armor : GameTuning.I.vehicles[car].armor) * GameTuning.I.armorScale * Build().armor; } }
         public System.Random Rng(int salt) { unchecked { int h = seed; h = h * 486187739 + act; h = h * 486187739 + row * 7 + col; h = h * 486187739 + salt; h ^= h >> 13; h *= 1540483477; h ^= h >> 15; return new System.Random(h); } }
 
         /// <summary>Armor is stored as a fraction, so adding maximum armor also adds that much current armor.</summary>
@@ -121,7 +122,7 @@ namespace CrashCrew
             return g;
         }
 
-        public void Save() { PlayerPrefs.SetString("run", JsonUtility.ToJson(this)); PlayerPrefs.Save(); }
+        public void Save() { if (coop > 0 || Coop.Starting) return; PlayerPrefs.SetString("run", JsonUtility.ToJson(this)); PlayerPrefs.Save(); }
         public static RunState Load() { var s = PlayerPrefs.GetString("run", ""); if (s.Length < 5) return null; try { var r = JsonUtility.FromJson<RunState>(s); return r == null || r.weapons == null || r.weapons.Length < 6 ? null : r.Fit(); } catch { return null; } }
         /// <summary>Runs saved before the new guns existed have a shorter list.</summary>
         RunState Fit() { if (weapons.Length < GameTuning.Guns) Array.Resize(ref weapons, GameTuning.Guns); return this; }
@@ -159,7 +160,7 @@ namespace CrashCrew
     /// <summary>Gang members. Cost is spent from a fight's threat budget.</summary>
     public class EnemyKind
     {
-        public string name; public int car, weapon = -1, minDepth, paint; public float hp, dmg = 1, cost = 1, speed = 1, near = 0; public bool gun, bomb;
+        public string name; public int car, weapon = -1, minDepth, paint; public float hp, dmg = 1, cost = 1, speed = 1, near = 0; public bool gun, bomb, harpoon; public int heli;
         public static readonly EnemyKind[] All =
         {
             new EnemyKind { name = "Scrapper", car = 1, hp = 62, cost = 1, paint = 8, speed = .95f },
@@ -167,8 +168,11 @@ namespace CrashCrew
             new EnemyKind { name = "Firecracker", car = 4, hp = 40, cost = 1.4f, paint = 3, bomb = true, minDepth = 2, speed = .92f },
             new EnemyKind { name = "Podder", car = 1, hp = 80, cost = 2, paint = 1, weapon = 1, minDepth = 1, near = 18 },
             new EnemyKind { name = "Shredder", car = 4, hp = 90, cost = 2.2f, paint = 4, weapon = 4, minDepth = 4, near = 20 },
+            new EnemyKind { name = "Harpooner", car = 3, hp = 130, cost = 2.4f, paint = 2, harpoon = true, minDepth = 3, near = 22, speed = .95f },
             new EnemyKind { name = "Lobber", car = 3, hp = 150, cost = 2.8f, paint = 8, weapon = 3, minDepth = 5, near = 34 },
             new EnemyKind { name = "Cannoneer", car = 2, hp = 170, cost = 3.2f, paint = 8, weapon = 2, minDepth = 8, near = 32 },
+            new EnemyKind { name = "Chopper", car = 0, hp = 125, cost = 2.8f, paint = 8, heli = 1, minDepth = RunState.Rows, near = 25 },
+            new EnemyKind { name = "Missile Chopper", car = 0, hp = 165, cost = 3.8f, paint = 8, heli = 2, minDepth = RunState.Rows * 2, near = 38 },
             new EnemyKind { name = "Hunter", car = 5, hp = 230, cost = 4, paint = 5, weapon = 5, gun = true, minDepth = 11, near = 28 },
         };
         public static readonly string[] Affix = { "ARMORED", "FRENZIED", "BLAZING", "MENDING" };

@@ -7,7 +7,7 @@ namespace CrashCrew
     public partial class Vehicle : MonoBehaviour
     {
         public VehicleDef def; public VehicleRig rig; public CarController car; public Mods mods = new Mods();
-        public string driver; public bool isPlayer, boss, elite, ranged = true, hasGun = true; public int team; public float barrier, worth = 1; public string affix = ""; public Color color;
+        public string driver; [System.NonSerialized] public bool flying; public bool isPlayer, boss, elite, ranged = true, hasGun = true; public int team; public float barrier, worth = 1; public string affix = ""; public Color color;
         public float health, maxHealth; public bool Alive { get { return health > 0; } }
         public int kills; public float damageDealt;
         public Vehicle lastAttacker; public float lastHitTime = -99; [System.NonSerialized] public float lastBump = -99;
@@ -62,7 +62,7 @@ namespace CrashCrew
             var skirt = new GameObject("Skirt") { layer = Layers.Bumper }; skirt.transform.SetParent(go.transform, false); var sk = skirt.AddComponent<BoxCollider>(); sk.center = new Vector3(0, .36f, b.center.z + .1f); sk.size = new Vector3(b.size.x, .5f, b.size.z + .3f); sk.sharedMaterial = pm;
             go.AddComponent<Rigidbody>(); v.car = go.AddComponent<CarController>(); v.car.Init(def, v.rig);
             v.car.speedMult = mods.speed; v.car.accelMult = mods.accel; v.car.turboMult = mods.turbo;
-            v.maxHealth = v.health = hp; v.barrier = mods.barrier; v.mines = GameTuning.I.mineStart + mods.mines; if (!player) v.car.turbo = 20; for (int i = 0; i < mods.drones; i++) Drone.Create(v, i);
+            v.maxHealth = v.health = hp; v.barrier = mods.barrier; v.mines = GameTuning.I.mineStart + mods.mines; if (!player) v.car.turbo = 20; for (int i = 0; i < mods.drones; i++) Drone.Create(v, i); if (mods.flail > 0) Flail.Create(v);
             v.engine = AudioMan.Loop(go, "engine", 55); v.skid = AudioMan.Loop(go, "skid", 45); v.boost = AudioMan.Loop(go, "turbo", 60);
             v.InitParts(); v.shield = .5f; var ar = GameManager.I ? GameManager.I.arena : null; if (ar && ar.rig != null && ar.rig.headlights) Beams.Headlights(v.rig.body, v.rig.bounds, player); if (player) go.AddComponent<NearMiss>(); return v;
         }
@@ -297,6 +297,7 @@ namespace CrashCrew
 
         static void Debris(Transform src, Vector3 vel)
         {
+            var who = src.GetComponentInParent<Vehicle>(); if (who && who.flying) return; // helicopters have no car parts to shed
             var mf = src.GetComponent<MeshFilter>(); if (mf == null || mf.sharedMesh == null) return;
             var go = new GameObject("Debris") { layer = Layers.Debris }; go.transform.SetPositionAndRotation(src.position, src.rotation); go.transform.localScale = src.lossyScale;
             go.AddComponent<MeshFilter>().sharedMesh = mf.sharedMesh; go.AddComponent<MeshRenderer>().sharedMaterial = src.GetComponent<MeshRenderer>().sharedMaterial;

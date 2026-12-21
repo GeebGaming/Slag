@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.EventSystems;
+using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.UI;
 using UnityEngine.UI;
 
@@ -29,6 +30,7 @@ namespace CrashCrew
         void Update()
         {
             if (page == null) return; var es = EventSystem.current; if (es.currentSelectedGameObject != null) lastSel = es.currentSelectedGameObject; else if (GameInput.GamepadActive || lastSel == null) es.SetSelectedGameObject(lastSel != null ? lastSel : first ? first.gameObject : null);
+            if (joinPage != null && joinPage == page) JoinTick(); else joinPage = null;
             if (back != null && GameInput.BackDown && !(G.paused)) { var b = back; AudioMan.UI("ui_move"); b(); }
         }
 
@@ -39,11 +41,36 @@ namespace CrashCrew
         }
         void ChromeBadge() { var b = Kit.Img(page, "Tex/ui_panel", Kit.Ink, Kit.TR, new Vector2(-60, -50), new Vector2(290, 64)); Kit.Txt(b.transform, "CHROME  <color=#FF6630>" + GameManager.Chrome + "</color>", 32, Kit.Paper, Kit.CC, Vector2.zero, new Vector2(230, 50), TextAnchor.MiddleCenter, true); }
 
+        // couch co-op: everyone presses A (or Enter) to take a seat, then P1 starts the run
+        object joinPage; readonly Text[] seatT = new Text[4]; readonly Image[] seatBar = new Image[4];
+        void CoopJoin()
+        {
+            New(Main); Coop.Leave(); Header("CO-OP RUN", "Up to four players share one SWAT van. Press A on a controller, or Enter on the keyboard, to join."); joinPage = page;
+            for (int i = 0; i < 4; i++)
+            {
+                var card = Kit.Img(page, "Tex/ui_panel", Kit.Ink, Kit.TL, new Vector2(110 + i * 430, -260), new Vector2(400, 260)); seatBar[i] = Kit.Img(card.transform, null, Kit.Dim, Kit.TC, Vector2.zero, new Vector2(400, 10));
+                Kit.Txt(card.transform, "P" + (i + 1) + "   " + Coop.SeatName[i], 36, Kit.Paper, Kit.TL, new Vector2(24, -30), new Vector2(360, 50), TextAnchor.MiddleLeft, true); seatT[i] = Kit.Txt(card.transform, "", 28, Kit.Dim, Kit.TL, new Vector2(24, -100), new Vector2(360, 140), TextAnchor.UpperLeft);
+            }
+            Kit.Txt(page, "Gunners move their crosshair with the right stick (or the mouse) and fire with the right trigger (or left click). Anyone on a side gun can press Y (Tab) to jump on the roof gun when it is free, and press it again to go back. When nobody holds the roof gun, the driver fires it on auto-aim.", 28, Kit.Dim, Kit.TL, new Vector2(114, -560), new Vector2(1680, 120), TextAnchor.UpperLeft);
+            Kit.Txt(page, "P1: press START, or Enter, to roll out.     B / Esc: back", 32, Kit.Paper, Kit.TL, new Vector2(114, -700), new Vector2(1400, 44), TextAnchor.MiddleLeft, true); Seats();
+        }
+        void Seats()
+        {
+            for (int i = 0; i < 4; i++) { bool in_ = i < Coop.Players.Count; var p = in_ ? Coop.Players[i] : null; seatBar[i].color = in_ ? Coop.Colors[i] : new Color(1, 1, 1, .15f); seatT[i].text = !in_ ? (i == Coop.Players.Count ? "Press A or Enter to join" : "Empty") : (p.keys ? "Keyboard and mouse" : "Controller " + (System.Array.IndexOf(Gamepad.all.ToArray(), p.pad) + 1)) + (i == 0 ? "\nDrives, and fires the roof gun\nwhen nobody has it" : i == 3 ? "\nStarts on the roof gun" : "\nSide gun, Y for the roof"); seatT[i].color = in_ ? Kit.Paper : Kit.Dim; }
+        }
+        void JoinTick()
+        {
+            var kb = Keyboard.current; bool enter = kb != null && (kb.enterKey.wasPressedThisFrame || kb.numpadEnterKey.wasPressedThisFrame);
+            foreach (var g in Gamepad.all) if (!Coop.Joined(g) && (g.buttonSouth.wasPressedThisFrame || g.startButton.wasPressedThisFrame)) { if (Coop.Join(g, false) != null) { AudioMan.UI("ui_ok"); Seats(); } return; }
+            if (enter && !Coop.KeysJoined) { if (Coop.Join(null, true) != null) { AudioMan.UI("ui_ok"); Seats(); } return; }
+            var p1 = Coop.Driver; if (p1 == null) return; if (p1.pad != null ? p1.pad.startButton.wasPressedThisFrame : enter) { joinPage = null; AudioMan.UI("go"); G.NewCoopRun(); }
+        }
+
         public void Main()
         {
             New(null); ChromeBadge(); for (int i = 0; i < 2; i++) Kit.Txt(page, i == 0 ? "CRASH" : "CREW", 190, Kit.Paper, Kit.TL, new Vector2(104, -40 - i * 200), new Vector2(900, 230), TextAnchor.MiddleLeft, true, true); Kit.Img(page, null, Kit.Amber, Kit.TL, new Vector2(112, -470), new Vector2(430, 10));
             var saved = RunState.Load(); float y = -510; Button B(string s, Action a, bool p = false) { var b = Kit.Btn(page, s, Kit.TL, new Vector2(110, y), new Vector2(430, 57), a, p, 31, TextAnchor.MiddleLeft); y -= 63; return b; }
-            Button f = null; if (saved != null) f = B("CONTINUE   Act " + (saved.act + 1) + ", stop " + (saved.row + 2), G.Continue, true); var n = B("NEW RUN", CarSelect, saved == null); B("DEATHMATCH", MatchSetup); B("DAILY RUN", () => { G.heat = 0; G.NewRun(int.Parse(DateTime.UtcNow.ToString("yyyyMMdd")), true); }); B("ARSENAL", Arsenal); B("CONTROLS", () => Controls(Main)); B("SETTINGS", () => Settings(Main)); B("QUIT", Application.Quit); Focus(f ? f : n);
+            Button f = null; if (saved != null) f = B("CONTINUE   Act " + (saved.act + 1) + ", stop " + (saved.row + 2), G.Continue, true); var n = B("NEW RUN", CarSelect, saved == null); B("CO-OP RUN", CoopJoin); B("DEATHMATCH", MatchSetup); B("DAILY RUN", () => { G.heat = 0; G.NewRun(int.Parse(DateTime.UtcNow.ToString("yyyyMMdd")), true); }); B("ARSENAL", Arsenal); B("CONTROLS", () => Controls(Main)); B("SETTINGS", () => Settings(Main)); B("QUIT", Application.Quit); Focus(f ? f : n);
             int best = PlayerPrefs.GetInt("best", 0); if (best > 0) Kit.Txt(page, "Best run: act " + (best / RunState.Rows + 1) + ", stop " + (best % RunState.Rows + 1), 28, Kit.Paper, Kit.TL, new Vector2(114, y - 2), new Vector2(600, 40), TextAnchor.MiddleLeft, false, true);
         }
 

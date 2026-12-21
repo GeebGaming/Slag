@@ -83,8 +83,9 @@ namespace CrashCrew
                 if (contact[i])
                 {
                     float x = max - h.distance;
-                    float f = k * x - c * Vector3.Dot(Body.GetPointVelocity(o), up);
-                    Body.AddForceAtPosition(up * Mathf.Clamp(f, 0, g * 5 / n) * Body.mass, o);
+                    // on banked ground the spring stiffens hard as it compresses, so a fast car rides the curve instead of bottoming out into it
+                    bool bank = h.normal.y < .97f; float f = k * x * (bank && x > Droop ? 1 + (x - Droop) * 9 : 1) - c * Vector3.Dot(Body.GetPointVelocity(o), up);
+                    Body.AddForceAtPosition(up * Mathf.Clamp(f, 0, g * (bank ? 16 : 5) / n) * Body.mass, o);
                     travel[i] = Mathf.Lerp(travel[i], x - Droop, .5f); hits++; normal += h.normal;
                 }
                 else travel[i] = Mathf.Lerp(travel[i], -Droop, .2f);
@@ -102,6 +103,14 @@ namespace CrashCrew
             if (Grounded)
             {
                 normal.Normalize();
+                if (normal.y < .985f)
+                {   // riding a bank: look a little ahead, never move into the surface, and turn the body to lie on it, so fast cars follow the curve instead of slamming into it
+                    var n2 = normal; if (Physics.Raycast(Body.worldCenterOfMass + v * dt * 1.5f + up * 1.5f, -up, out var ah, 5, Layers.World, QueryTriggerInteraction.Ignore) && ah.normal.y < .995f) n2 = (normal * 2 + ah.normal).normalized;
+                    float into = Vector3.Dot(v, n2); if (into < 0) { v -= n2 * into; Body.linearVelocity = v; }
+                    Body.AddForce(-n2 * g * (1 - n2.y) * 1.1f, ForceMode.Acceleration); // a light hold on steep parts, so a stalled car slides back down the curve instead of peeling off and falling
+                    Quaternion.FromToRotation(up, n2).ToAngleAxis(out float ang, out Vector3 ax); if (ang > 180) ang -= 360;
+                    if (Mathf.Abs(ang) > .1f) Body.angularVelocity = Vector3.Project(Body.angularVelocity, up) + ax * Mathf.Clamp(ang * Mathf.Deg2Rad / dt * .35f, -9, 9);
+                }
                 Vector3 fwd = Vector3.ProjectOnPlane(transform.forward, normal).normalized, right = Vector3.Cross(normal, fwd);
                 float vf = Vector3.Dot(v, fwd), vs = Vector3.Dot(v, right);
                 float top = TopSpeed * slowMul * (Boosting ? GameTuning.I.turboSpeed : 1);
@@ -111,12 +120,14 @@ namespace CrashCrew
                 else if (thr < -.02f) a = vf > 1 ? 46 * thr : vf > -top * .45f ? acc * .8f * thr : 0;
                 else a = -Mathf.Clamp(vf * .9f, -9, 9);
                 if (cmd.drift) a -= Mathf.Clamp(vf * .35f, -8, 8);
-                float frac = Mathf.Clamp01(hits / (float)n * 1.5f);
+                // steep banks: the engine and tires lose their bite and momentum bleeds away, so you ride up a wall and roll back instead of climbing it
+                float climb = Mathf.Clamp01((normal.y - .3f) / .45f), frac = Mathf.Clamp01(hits / (float)n * 1.5f) * climb;
+                if (normal.y < .8f) Body.AddForce(-Vector3.ProjectOnPlane(v, normal) * (.8f - normal.y) * 8f, ForceMode.Acceleration);
                 Body.AddForce(fwd * a * frac, ForceMode.Acceleration);
                 bool slide = cmd.drift && Mathf.Abs(vf) > 7;
                 float lat = Mathf.Clamp(-vs * (slide ? 1.6f : 9f) * rimGrip, slide ? -13 : -48 * rimGrip, slide ? 13 : 48 * rimGrip);
                 // tires push at road level, so the body leans out of a corner and can go over if something trips it
-                Body.AddForceAtPosition(right * lat * frac * Body.mass, Body.worldCenterOfMass - up * GameTuning.I.bodyRoll * (rig.bounds.size.y / 1.5f));
+                Body.AddForceAtPosition(right * lat * Mathf.Max(frac, .35f * Mathf.Clamp01(hits / (float)n * 1.5f)) * Body.mass, Body.worldCenterOfMass - up * GameTuning.I.bodyRoll * (rig.bounds.size.y / 1.5f));
                 // hold still on slopes
                 if (Mathf.Abs(thr) < .02f && v.magnitude < 1.5f) Body.AddForce(-Vector3.ProjectOnPlane(v, normal) * 6 + Vector3.ProjectOnPlane(Vector3.up * g, normal), ForceMode.Acceleration);
 

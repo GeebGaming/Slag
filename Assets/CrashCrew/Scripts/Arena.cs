@@ -79,13 +79,53 @@ namespace CrashCrew
         }
         void Walls(float h, Material m, Material trim)
         {
+            h = Mathf.Max(h, BankR + 8.5f); Bank(); // tall enough to sit above the curved bank
             for (int i = 0; i < 4; i++)
             {
                 var q = Quaternion.Euler(0, i * 90, 0); Vector3 p = q * new Vector3(0, 0, half + 1); var w = new GameObject("Wall"); w.transform.SetParent(transform, false); w.transform.localPosition = p + Vector3.up * h / 2; w.transform.localRotation = q; w.AddComponent<BoxCollider>().size = new Vector3(half * 2 + 4, h, 2);
                 art.Piece(p + Vector3.up * h / 2, new Vector3(half * 2 + 4, h, 2), q, id == 0 ? 0x5B4E44 : District.Night); art.Piece(p + Vector3.up * h, new Vector3(half * 2 + 4, .35f, 2.5f), q, District.Steel, 1);
                 for (float t = -half + 5; t < half; t += 11) { art.Piece(q * new Vector3(t, h * .55f, half - .08f), new Vector3(6.5f, .55f, .18f), q, District.Amber, 1, rig.glow * .7f); art.Piece(q * new Vector3(t + 5.5f, h / 2, half - .15f), new Vector3(.8f, h, .5f), q, District.Steel, 1); art.Piece(q * new Vector3(t, .35f, half - .25f), new Vector3(9.4f, .7f, .5f), q, 0x232D3A, 1); }
+                // a catch fence above the wall, so the barrier up there can be seen
+                for (float t = -half + 5; t < half; t += 11) art.Piece(q * new Vector3(t + 5.5f, h + 3.6f, half + .3f), new Vector3(.3f, 7.2f, .3f), q, District.Steel, 1);
+                foreach (float y in new[] { 2.4f, 4.8f, 7.2f }) art.Piece(q * new Vector3(0, h + y, half + .3f), new Vector3(half * 2 + 4, .14f, .14f), q, District.Steel, 1);
+                for (float t = -half; t < half; t += 1.4f) art.Piece(q * new Vector3(t, h + 3.6f, half + .32f), new Vector3(.05f, 7.2f, .05f), q, 0x3A4048, 1);
                 var b = new GameObject("Blocker") { layer = Layers.Blocker }; b.transform.SetParent(transform, false); b.transform.position = q * new Vector3(0, 30, half + 1.5f); b.transform.rotation = q; b.AddComponent<BoxCollider>().size = new Vector3(half * 2 + 10, 60, 3);
             }
+        }
+        /// <summary>A wide curved bank all the way round the arena, like a gentle skate-park quarter pipe with rounded corners: cars ride up and roll back down.</summary>
+        public const float BankR = 10, BankMax = 90, CornerR = 42;
+        void Bank()
+        {
+            const int K = 16, Up = 3; const float Lift = 7; float sm = Mathf.Sin(BankMax * Mathf.Deg2Rad), top = BankR * (1 - Mathf.Cos(BankMax * Mathf.Deg2Rad)) + Lift, e = half - .05f; var mat = Assets.Surface("concrete", new Color(.5f, .5f, .49f), .25f);
+            // the top edge runs round a rounded square; each point carries its inward direction
+            var path = new List<(Vector3 p, Vector3 n)>(); float c = e - CornerR;
+            for (int i = 0; i < 4; i++)
+            {
+                var q = Quaternion.Euler(0, i * 90, 0); path.Add((q * new Vector3(-c, 0, e), q * Vector3.back));
+                for (int j = 0; j <= 10; j++) { float a = j / 10f * 90 * Mathf.Deg2Rad; var o = new Vector3(Mathf.Sin(a), 0, Mathf.Cos(a)); path.Add((q * (new Vector3(c, 0, c) + o * CornerR), q * -o)); }
+            }
+            path.Add(path[0]); var v = new List<Vector3>(); var n = new List<Vector3>(); var uv = new List<Vector2>(); var tri = new List<int>(); float run = 0;
+            for (int s = 0; s < path.Count; s++)
+            {
+                if (s > 0) run += Vector3.Distance(path[s].p, path[s - 1].p); float arc = 0;
+                for (int k = 0; k <= K + Up; k++)
+                {   // the curve, then a straight vertical face above it, so nothing catches a car that goes all the way up
+                    float t = BankMax * Mathf.Deg2Rad * Mathf.Min(k, K) / K, si = Mathf.Sin(t), co = Mathf.Cos(t), rise = k > K ? Lift * (k - K) / Up : 0; arc += k == 0 ? 0 : k <= K ? BankR * BankMax * Mathf.Deg2Rad / K : Lift / Up;
+                    v.Add(path[s].p + path[s].n * BankR * (sm - si) + Vector3.up * (BankR * (1 - co) + rise + .01f)); n.Add((Vector3.up * co + path[s].n * si).normalized); uv.Add(new Vector2(run / 4, arc / 4));
+                    if (s > 0 && k > 0) { int o = s * (K + Up + 1) + k, p = o - (K + Up + 1); tri.AddRange(new[] { p - 1, o - 1, p, p, o - 1, o }); }
+                }
+            }
+            // flat decks fill each corner behind the rounded edge
+            for (int i = 0; i < 4; i++)
+            {
+                var q = Quaternion.Euler(0, i * 90, 0); int hub = v.Count; v.Add(q * new Vector3(e + 2, top, e + 2)); n.Add(Vector3.up); uv.Add(Vector2.zero);
+                for (int j = 0; j <= 10; j++) { float a = j / 10f * 90 * Mathf.Deg2Rad; var o = new Vector3(Mathf.Sin(a), 0, Mathf.Cos(a)); v.Add(q * (new Vector3(c, 0, c) + o * CornerR) + Vector3.up * (top + .01f)); n.Add(Vector3.up); uv.Add(new Vector2(j, 1)); if (j > 0) tri.AddRange(new[] { hub, v.Count - 2, v.Count - 1 }); }
+            }
+            var mesh = new Mesh { name = "Bank", indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 }; mesh.SetVertices(v); mesh.SetNormals(n); mesh.SetUVs(0, uv); mesh.SetTriangles(tri, 0); mesh.RecalculateBounds(); mesh.RecalculateTangents();
+            // check the winding once: the surface must face up and inward
+            int t0 = 0; var fn = Vector3.Cross(v[tri[t0 + 1]] - v[tri[t0]], v[tri[t0 + 2]] - v[tri[t0]]); if (Vector3.Dot(fn, n[tri[t0]]) < 0) { for (int i = 0; i < tri.Count; i += 3) { int x = tri[i + 1]; tri[i + 1] = tri[i + 2]; tri[i + 2] = x; } mesh.SetTriangles(tri, 0); }
+            var deck0 = tri.Count - 4 * 10 * 3; var dn = Vector3.Cross(v[tri[deck0 + 1]] - v[tri[deck0]], v[tri[deck0 + 2]] - v[tri[deck0]]); if (dn.y < 0) { for (int i = deck0; i < tri.Count; i += 3) { int x = tri[i + 1]; tri[i + 1] = tri[i + 2]; tri[i + 2] = x; } mesh.SetTriangles(tri, 0); }
+            var g = Geo.Obj("Bank", mesh, mat, transform, Vector3.zero, Quaternion.identity); g.AddComponent<MeshCollider>().sharedMesh = mesh;
         }
         void P(PickupKind k, float x, float z, WeaponId w = 0) { picks.Add((k, w, new Vector3(x, 0, z))); }
         readonly List<(PickupKind, WeaponId, Vector3)> picks = new List<(PickupKind, WeaponId, Vector3)>();

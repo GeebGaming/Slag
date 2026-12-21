@@ -68,10 +68,10 @@ namespace CrashCrew
         public IEnumerator Drop(EnemyKind k, bool elite, int side = 1)
         {
             pending++; var p = Spot(34, 85); yield return Beacon(p, elite ? new Color(1, .25f, .9f) : new Color(1, .35f, .2f), 1.1f); pending--; if (!G.Fighting || done) yield break; var T = GameTuning.I;
-            string affix = elite ? EnemyKind.Affix[rnd.Next(EnemyKind.Affix.Length)] : ""; var m = new Mods { damage = (T.enemyDamage + T.damagePerRow * depth) * (1 + T.damagePerHeat * run.heat) * k.dmg * (elite ? 1.3f : 1), speed = k.speed, recharge = .8f + depth * .02f }; float hp = k.hp * T.enemyArmor * (1 + T.armorPerRow * depth) * (1 + T.armorPerHeat * run.heat) * (elite ? 2.6f : 1);
+            string affix = elite ? EnemyKind.Affix[rnd.Next(EnemyKind.Affix.Length)] : ""; var m = new Mods { damage = (T.enemyDamage + T.damagePerRow * depth) * (1 + T.damagePerHeat * run.heat) * k.dmg * (elite ? 1.3f : 1), speed = k.speed, recharge = .8f + depth * .02f }; m.damage *= Coop.EnemyDamage; float hp = Coop.EnemyArmor * k.hp * T.enemyArmor * (1 + T.armorPerRow * depth) * (1 + T.armorPerHeat * run.heat) * (elite ? 2.6f : 1);
             if (affix == "ARMORED") m.taken = .62f; else if (affix == "FRENZIED") { m.speed *= 1.18f; m.accel = 1.3f; m.recharge *= 2; } else if (affix == "BLAZING") { m.trail = 1; m.burn = .08f; m.turbo = 4; } else if (affix == "MENDING") m.regen = hp * .04f;
             var v = Make(T.vehicles[k.car], GameTuning.Paints[elite ? 6 : goal == Goal.LastCar ? side % 8 : k.paint], p, elite ? affix + " " + k.name.ToUpper() : k.name, m, hp, side); v.elite = elite; v.affix = affix; v.hasGun = k.gun || elite; v.worth = k.cost * (elite ? 3 : 1); if (k.weapon >= 0) v.Give(k.weapon, 1); else if (elite) v.Give(run.act > 0 && rnd.NextDouble() < .4 ? rnd.Next(GameTuning.Base, GameTuning.Guns) : (int)v.def.weapon, 1);
-            var ai = v.gameObject.AddComponent<AIDriver>(); ai.Init(v, k); ai.style = k.near <= 0 ? Style.Rammer : k.near > 25 ? Style.Sniper : Style.Balanced; ai.fireDelay = Mathf.Lerp(4.2f, 2.2f, depth / 20f) * (affix == "FRENZIED" ? .5f : 1);
+            if (k.heli > 0) { Heli.Fit(v, k.heli); yield break; } if (k.harpoon) HarpoonGun.Fit(v); var ai = v.gameObject.AddComponent<AIDriver>(); ai.Init(v, k); ai.style = k.near <= 0 ? Style.Rammer : k.near > 25 ? Style.Sniper : Style.Balanced; ai.fireDelay = Mathf.Lerp(4.2f, 2.2f, depth / 20f) * (affix == "FRENZIED" ? .5f : 1);
         }
         Vehicle Make(VehicleDef d, Color c, Vector3 p, string name, Mods m, float hp, int side = 1)
         {
@@ -86,7 +86,7 @@ namespace CrashCrew
         bool bossSpawned; int phase; float ability = 5, swap = 4, pulse = 9;
         void SpawnBoss()
         {
-            bossSpawned = true; int a = run.act; var T = GameTuning.I; var m = new Mods { damage = (T.enemyDamage * 1.25f + T.damagePerRow * depth) * (1 + T.damagePerHeat * run.heat), recharge = 1.5f, speed = 1.12f, accel = 1.2f, ram = 1.4f, turbo = 2, mines = 20 }; float hp = EnemyKind.BossHp[a] * (1 + T.armorPerHeat * run.heat);
+            bossSpawned = true; int a = run.act; var T = GameTuning.I; var m = new Mods { damage = (T.enemyDamage * 1.25f + T.damagePerRow * depth) * (1 + T.damagePerHeat * run.heat), recharge = 1.5f, speed = 1.12f, accel = 1.2f, ram = 1.4f, turbo = 2, mines = 20 }; m.damage *= Coop.EnemyDamage; float hp = Coop.EnemyArmor * EnemyKind.BossHp[a] * (1 + T.armorPerHeat * run.heat);
             boss = Make(T.vehicles[EnemyKind.BossCar[a]], GameTuning.Paints[8], Spot(48, 95), EnemyKind.BossName[a], m, hp); boss.boss = true; boss.worth = 12 + a * 6; int[][] w = { new[] { 3, 1 }, new[] { 2, 0, 1 }, new[] { 5, 4, 3 } }; foreach (int i in w[a]) boss.Give(i, 1);
             var ai = boss.gameObject.AddComponent<AIDriver>(); ai.Init(boss, new EnemyKind { name = "Boss", near = 15, gun = true }); ai.fireDelay = 1.8f - a * .25f; StartCoroutine(Brain());
             var rb = boss.rig.bounds; Geo.Obj("Weak point", Geo.Box(new Vector3(rb.size.x * .6f, .6f, .22f)), Assets.Surface("", new Color(1, .12f, .06f), .2f, 0, 5), boss.transform, new Vector3(0, rb.center.y, rb.min.z - .1f), Quaternion.identity);

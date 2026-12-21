@@ -12,9 +12,9 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 9452060e60a50324b8850523e5ff1942, type: 3}
   m_Name: GameTuning
   m_EditorClassIdentifier: Assembly-CSharp::CrashCrew.GameTuning
-  gravity: 22
+  gravity: 25
   pickupRespawn: 22
-  healthPickup: 0.2
+  healthPickup: 0.3
   armorScale: 1.6
   mgDamage: 2.1
   mgInterval: 0.085
@@ -36,12 +36,27 @@ MonoBehaviour:
   stickAim: 170
   killSpeed: 0.22
   killSeconds: 1.1
-  dodgeSpeed: 0.3
-  dodgeSeconds: 1.25
+  dodgeSlow: 0.22
+  dodgeTime: 1.8
   dodgeTurbo: 25
   slowCooldown: 5
   cleanShare: 0.42
   cleanRange: 55
+  tireShare: 0.24
+  panelShare: 0.13
+  maxRims: 2
+  rimSlow: 0.09
+  tireRespawn: 35
+  tirePrice: 12
+  bodyRoll: 0.2
+  propGroups: 15
+  ballEvery: 8
+  ballWarning: 1.4
+  ballPlayer: 0.22
+  ballRival: 0.5
+  vents: 4
+  ventPlayer: 0.018
+  ventRival: 0.035
   arenaHalf: 150
   openGround: 0.22
   enemyArmor: 1
@@ -251,5 +266,100 @@ MonoBehaviour:
     aiMin: 14
     aiMax: 100
     count: 3
+    bounces: 0
+    ammoPickup: 2
+  - name: FLAMETHROWER
+    packGroup: 
+    sfx: flame
+    blurb: Short range, sets everything alight
+    damage: 2.5
+    radius: 3
+    interval: 0.04
+    speed: 0
+    spread: 4
+    homing: 0
+    gravity: 0
+    force: 0.1
+    life: 4
+    recharge: 9
+    aiMin: 0
+    aiMax: 21
+    count: 60
+    bounces: 0
+    ammoPickup: 2
+  - name: RIPSAW
+    packGroup: 
+    sfx: saw
+    blurb: Bouncing blades that take tires off
+    damage: 36
+    radius: 1
+    interval: 0.3
+    speed: 58
+    spread: 0
+    homing: 0
+    gravity: 0
+    force: 3
+    life: 5
+    recharge: 11
+    aiMin: 5
+    aiMax: 70
+    count: 3
+    bounces: 7
+    ammoPickup: 2
+  - name: TESLA COIL
+    packGroup: 
+    sfx: zap
+    blurb: Lightning jumps between rivals
+    damage: 27
+    radius: 3
+    interval: 0.17
+    speed: 0
+    spread: 0
+    homing: 0
+    gravity: 0
+    force: 1
+    life: 4
+    recharge: 11
+    aiMin: 0
+    aiMax: 48
+    count: 4
+    bounces: 0
+    ammoPickup: 2
+  - name: RAILGUN
+    packGroup: 
+    sfx: rail
+    blurb: Goes through everyone in line
+    damage: 140
+    radius: 3
+    interval: 0.1
+    speed: 0
+    spread: 0
+    homing: 0
+    gravity: 0
+    force: 11
+    life: 4
+    recharge: 15
+    aiMin: 12
+    aiMax: 160
+    count: 1
+    bounces: 0
+    ammoPickup: 2
+  - name: SINGULARITY
+    packGroup: 
+    sfx: orb
+    blurb: Drags cars in, then detonates
+    damage: 125
+    radius: 14
+    interval: 0.1
+    speed: 32
+    spread: 0
+    homing: 0
+    gravity: 22
+    force: 16
+    life: 4
+    recharge: 18
+    aiMin: 14
+    aiMax: 60
+    count: 1
     bounces: 0
     ammoPickup: 2

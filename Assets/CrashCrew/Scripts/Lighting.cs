@@ -77,7 +77,7 @@ namespace CrashCrew
 
         public VolumeProfile Grade()
         {
-            var p = ScriptableObject.CreateInstance<VolumeProfile>(); p.name = name; var b = p.Add<Bloom>(true); b.intensity.value = Night ? .38f : .22f; b.threshold.value = 1.1f; b.scatter.value = .7f; b.tint.value = Color.white; b.highQualityFiltering.value = true; p.Add<Tonemapping>(true).mode.value = TonemappingMode.ACES;
+            var p = ScriptableObject.CreateInstance<VolumeProfile>(); p.name = name; var b = p.Add<Bloom>(true); b.intensity.value = Night ? .38f : .22f; b.threshold.value = 1.1f; b.scatter.value = .7f; b.clamp.value = 5; b.tint.value = Color.white; b.highQualityFiltering.value = true; p.Add<Tonemapping>(true).mode.value = TonemappingMode.ACES;
             var c = p.Add<ColorAdjustments>(true); c.postExposure.value = exposure + (Night ? .75f : .1f); c.contrast.value = Night ? 2 : 6; c.saturation.value = saturation; p.Add<WhiteBalance>(true).temperature.value = warmth; var v = p.Add<Vignette>(true); v.intensity.value = .22f; v.smoothness.value = .55f; var g = p.Add<FilmGrain>(true); g.type.value = FilmGrainLookup.Thin1; g.intensity.value = Night ? .22f : .12f; g.response.value = .8f; return p;
         }
     }
@@ -92,7 +92,7 @@ namespace CrashCrew
             string k = c.ToString() + alpha + length; if (mats.TryGetValue(k, out var m) && m) return m; m = new Material(Resources.Load<Shader>("Shaders/LightCone")); c.a = alpha; m.SetColor("_Color", c); m.SetFloat("_Len", length); mats[k] = m; return m;
         }
         static GameObject Cone(Mesh mesh, Material m, Transform parent, Vector3 pos, Quaternion rot) { var g = Geo.Obj("Beam", mesh, m, parent, pos, rot); var r = g.GetComponent<MeshRenderer>(); r.shadowCastingMode = ShadowCastingMode.Off; r.receiveShadows = false; return g; }
-        static Mesh sweep; public static GameObject Sweep(Transform parent, float length, Color c) { if (!sweep) sweep = Geo.Cylinder(17, 170, 18, .8f); return Cone(sweep, Mat(c, .06f, length), parent, Vector3.zero, Quaternion.identity); }
+        static Mesh sweep; public static GameObject Sweep(Transform parent, float length, Color c) { if (!sweep) sweep = Geo.Cylinder(17, 170, 18, .8f); return Cone(sweep, Mat(c, .035f, length), parent, Vector3.zero, Quaternion.identity); }
         static Light Spot(Transform parent, Vector3 pos, Quaternion rot, Color c, float power, float range, float angle) { var l = new GameObject("Light").AddComponent<Light>(); l.transform.SetParent(parent, false); l.transform.localPosition = pos; l.transform.localRotation = rot; l.type = LightType.Spot; l.spotAngle = angle; l.innerSpotAngle = angle * .35f; l.color = c; l.intensity = power; l.range = range; l.shadows = LightShadows.None; return l; }
 
         public static void Lamp(Transform parent, Vector3 head, Color c, float power, float range)

@@ -17,8 +17,10 @@ Shader "CrashCrew/LightCone"
             v2f vert(a i) { v2f o; o.p = UnityObjectToClipPos(i.v); o.t = saturate(.5 - i.v.y / _Len); o.n = UnityObjectToWorldNormal(i.n); o.w = mul(unity_ObjectToWorld, i.v).xyz; return o; }
             half4 frag(v2f i):SV_Target
             {
-                float3 view = _WorldSpaceCameraPos - i.w; float d = length(view); float edge = abs(dot(normalize(i.n), view / d));
-                return half4(_Color.rgb * 1.6, _Color.a * pow(1 - i.t, 1.6) * smoothstep(0, .75, edge) * saturate(d * .35 - .5));
+                // interpolation can push t a hair past 1 on the open end and the cap; pow of a negative is NaN, which bloom turns into glowing white dots, so clamp first
+                float3 view = _WorldSpaceCameraPos - i.w; float d = max(length(view), 1e-4); float3 n = i.n * rsqrt(max(dot(i.n, i.n), 1e-8)); float edge = abs(dot(n, view / d));
+                half fade = pow(saturate(1 - i.t), 1.6);
+                return half4(_Color.rgb * 1.6, saturate(_Color.a * fade * smoothstep(0, .75, edge) * saturate(d * .35 - .5)));
             }
             ENDCG
         }

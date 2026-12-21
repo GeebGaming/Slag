@@ -7,17 +7,18 @@ namespace CrashCrew
     public static class GameInput
     {
         public static bool GamepadActive;
-        static Gamepad Pad { get { return Gamepad.current; } }
-        static bool K(Key k) { var kb = Keyboard.current; return kb != null && kb[k].isPressed; }
-        static bool KD(Key k) { var kb = Keyboard.current; return kb != null && kb[k].wasPressedThisFrame; }
+        static Gamepad Pad { get { return Coop.DriverPad; } }
+        static Mouse M { get { return Coop.DriverKeys ? Mouse.current : null; } }
+        static bool K(Key k) { if (!Coop.DriverKeys) return false; var kb = Keyboard.current; return kb != null && kb[k].isPressed; }
+        static bool KD(Key k) { if (!Coop.DriverKeys) return false; var kb = Keyboard.current; return kb != null && kb[k].wasPressedThisFrame; }
         public static float Throttle { get { float v = (K(Key.W) || K(Key.UpArrow) ? 1 : 0) - (K(Key.S) || K(Key.DownArrow) ? 1 : 0); if (Pad != null) v += Pad.rightTrigger.ReadValue() - Pad.leftTrigger.ReadValue(); return Mathf.Clamp(v, -1, 1); } }
         public static float Steer { get { float v = (K(Key.D) || K(Key.RightArrow) ? 1 : 0) - (K(Key.A) || K(Key.LeftArrow) ? 1 : 0); if (Pad != null) { float x = Pad.leftStick.x.ReadValue(); v += Mathf.Sign(x) * x * x * .4f + x * .6f; } return Mathf.Clamp(v, -1, 1); } }
         public static bool Drift { get { return K(Key.Space) || Pad != null && Pad.buttonWest.isPressed; } }
         public static bool Turbo { get { return K(Key.LeftShift) || Pad != null && Pad.buttonSouth.isPressed; } }
         public static bool Jump { get { return K(Key.C) || Pad != null && Pad.buttonEast.isPressed; } }
-        public static bool Gun { get { return Mouse.current != null && Mouse.current.leftButton.isPressed || K(Key.J) || Pad != null && Pad.rightShoulder.isPressed; } }
-        public static bool Turret { get { return Mouse.current != null && Mouse.current.rightButton.isPressed || K(Key.K) || Pad != null && Pad.leftShoulder.isPressed; } }
-        public static bool TurretDown { get { return KD(Key.K) || Mouse.current != null && Mouse.current.rightButton.wasPressedThisFrame || Pad != null && Pad.leftShoulder.wasPressedThisFrame; } }
+        public static bool Gun { get { return M != null && M.leftButton.isPressed || K(Key.J) || Pad != null && Pad.rightShoulder.isPressed; } }
+        public static bool Turret { get { return M != null && M.rightButton.isPressed || K(Key.K) || Pad != null && Pad.leftShoulder.isPressed; } }
+        public static bool TurretDown { get { return KD(Key.K) || M != null && M.rightButton.wasPressedThisFrame || Pad != null && Pad.leftShoulder.wasPressedThisFrame; } }
         public static float AimSpeed { get { return PlayerPrefs.GetFloat("aim", 1); } set { PlayerPrefs.SetFloat("aim", value); } }
         public static bool InvertY { get { return PlayerPrefs.GetInt("inverty", 0) == 1; } set { PlayerPrefs.SetInt("inverty", value ? 1 : 0); } }
         public static bool ToggleTurret { get { return PlayerPrefs.GetInt("toggleturret", 0) == 1; } set { PlayerPrefs.SetInt("toggleturret", value ? 1 : 0); } }
@@ -26,21 +27,21 @@ namespace CrashCrew
         {
             get
             {
-                Vector2 a = Mouse.current != null ? Mouse.current.delta.ReadValue() * GameTuning.I.mouseAim : Vector2.zero;
+                Vector2 a = M != null ? M.delta.ReadValue() * GameTuning.I.mouseAim : Vector2.zero;
                 if (Pad != null) { var s = Pad.rightStick.ReadValue(); float m = s.magnitude; if (m > .12f) a += s * Mathf.Pow(m, .8f) * GameTuning.I.stickAim * new Vector2(1, .7f) * Time.unscaledDeltaTime; }
                 a *= AimSpeed; if (InvertY) a.y = -a.y; return a;
             }
         }
-        public static bool Special { get { return K(Key.V) || Mouse.current != null && (Mouse.current.backButton.isPressed || Mouse.current.forwardButton.isPressed) || Pad != null && Pad.dpad.up.isPressed; } }
+        public static bool Special { get { return K(Key.V) || M != null && (M.backButton.isPressed || M.forwardButton.isPressed) || Pad != null && Pad.dpad.up.isPressed; } }
         public static bool MineDown { get { return KD(Key.F) || KD(Key.L) || Pad != null && Pad.buttonNorth.wasPressedThisFrame; } }
-        public static bool LookBack { get { return K(Key.R) || Mouse.current != null && Mouse.current.middleButton.isPressed || Pad != null && Pad.rightStickButton.isPressed; } }
-        public static bool PauseDown { get { return KD(Key.Escape) || Pad != null && Pad.startButton.wasPressedThisFrame; } }
+        public static bool LookBack { get { return K(Key.R) || M != null && M.middleButton.isPressed || Pad != null && Pad.rightStickButton.isPressed; } }
+        public static bool PauseDown { get { if (Coop.Active) { if (Keyboard.current != null && Keyboard.current[Key.Escape].wasPressedThisFrame) return true; foreach (var p in Gamepad.all) if (p.startButton.wasPressedThisFrame) return true; return false; } return KD(Key.Escape) || Pad != null && Pad.startButton.wasPressedThisFrame; } }
         public static bool BackDown { get { return KD(Key.Escape) || Pad != null && Pad.buttonEast.wasPressedThisFrame; } }
         public static int Cycle
         {
             get
             {
-                int c = 0; if (KD(Key.E)) c++; if (KD(Key.Q)) c--; if (Mouse.current != null) { float s = Mouse.current.scroll.y.ReadValue(); if (s > .1f) c--; else if (s < -.1f) c++; }
+                int c = 0; if (KD(Key.E)) c++; if (KD(Key.Q)) c--; if (M != null) { float s = M.scroll.y.ReadValue(); if (s > .1f) c--; else if (s < -.1f) c++; }
                 if (Pad != null) { if (Pad.dpad.right.wasPressedThisFrame) c++; if (Pad.dpad.left.wasPressedThisFrame) c--; }
                 return c;
             }
@@ -49,7 +50,7 @@ namespace CrashCrew
         public static void Poll()
         {
             if (Pad != null && (Pad.leftStick.ReadValue().sqrMagnitude > .1f || Pad.buttonSouth.isPressed || Pad.rightTrigger.ReadValue() > .2f || Pad.dpad.ReadValue().sqrMagnitude > .1f)) GamepadActive = true;
-            else if (Keyboard.current != null && Keyboard.current.anyKey.isPressed || Mouse.current != null && Mouse.current.delta.ReadValue().sqrMagnitude > 4) GamepadActive = false;
+            else if (Keyboard.current != null && Keyboard.current.anyKey.isPressed || M != null && M.delta.ReadValue().sqrMagnitude > 4) GamepadActive = false;
         }
     }
 
@@ -63,8 +64,10 @@ namespace CrashCrew
             if (!live) { if (Time.timeScale > 0) { v.manned = want = false; Mark(false); } v.car.cmd = default; v.fireMg = false; return; }
             steer = Mathf.MoveTowards(steer, GameInput.Steer, Time.deltaTime * (Mathf.Abs(GameInput.Steer) < .1f ? 9 : 6));
             v.car.cmd = new DriveCommand { throttle = GameInput.Throttle, steer = steer, drift = GameInput.Drift, turbo = GameInput.Turbo, jump = GameInput.Jump };
-            Turret(); v.fireMg = GameInput.Gun && !v.manned; if (v.manned ? GameInput.Gun : GameInput.Special && (GameManager.I.match || GameTuning.I.quickFireInRuns)) v.FireSpecial(); if (GameInput.MineDown) v.DropMine();
-            int c = GameInput.Cycle; if (c != 0) v.Cycle(c); int s = GameInput.Slot; if (s >= 0) for (int i = 0; i < GameTuning.Guns; i++) if (v.level[i] > 0 && s-- == 0) { v.Select(i); break; }
+            // in co-op the shared screen stays on the van, and a gunner may have taken the roof gun
+            bool coop = Coop.Active, roofMine = Coop.Roof == null; if (coop) v.manned = want = false; else Turret();
+            v.fireMg = GameInput.Gun && !v.manned; if (roofMine && (v.manned ? GameInput.Gun : GameInput.Special && (GameManager.I.match || GameTuning.I.quickFireInRuns || coop))) v.FireSpecial(); if (GameInput.MineDown) v.DropMine();
+            if (!roofMine) return; int c = GameInput.Cycle; if (c != 0) v.Cycle(c); int s = GameInput.Slot; if (s >= 0) for (int i = 0; i < GameTuning.Guns; i++) if (v.level[i] > 0 && s-- == 0) { v.Select(i); break; }
             if (ChaseCamera.I) ChaseCamera.I.lookBack = GameInput.LookBack && !v.manned;
             scan -= Time.deltaTime; if (scan <= 0) { scan = .08f; v.target = Find(v); }
         }
@@ -116,7 +119,7 @@ namespace CrashCrew
         static float nextVolley; // the gang takes turns with heavy weapons
         public float fireDelay = 3;
 
-        public void Init(Vehicle veh, EnemyKind k) { v = veh; kind = k; aggression = Random.Range(.4f, 1f); special = Random.Range(2f, 5f); think = Random.value * .3f; strafe = Random.value < .5f ? -1 : 1; mineT = Random.Range(4f, 9f); goal = transform.position; nextVolley = 0; }
+        HarpoonGun hook; public void Init(Vehicle veh, EnemyKind k) { v = veh; kind = k; hook = GetComponent<HarpoonGun>(); aggression = Random.Range(.4f, 1f); special = Random.Range(2f, 5f); think = Random.value * .3f; strafe = Random.value < .5f ? -1 : 1; mineT = Random.Range(4f, 9f); goal = transform.position; nextVolley = 0; }
 
         void Think()
         {
@@ -159,12 +162,14 @@ namespace CrashCrew
             else if (Mathf.Abs(sp) < 2.2f && Mathf.Abs(c.throttle) > .2f) { stuck += dt; if (stuck > .8f) { stuck = 0; totalStuck += 1; reverse = Random.Range(.7f, 1.3f); revSteer = Random.value < .75f ? -Mathf.Sign(ang) : Mathf.Sign(ang); repath = 0; if (totalStuck % 3 == 2) c.jump = true; } }
             else { stuck = 0; if (Mathf.Abs(sp) > 8) totalStuck = Mathf.Max(0, totalStuck - dt * .5f); }
             if (totalStuck > 5 || pos.y < -8) { totalStuck = 0; v.car.Teleport(nav.Nearest(pos + Random.insideUnitSphere * 12) + Vector3.up * 1.5f, Quaternion.Euler(0, Random.value * 360, 0)); }
+            if (hook && hook.Holding) { c.throttle = -1; c.steer = Mathf.Clamp(-ang / 40, -.5f, .5f); c.turbo = c.drift = c.jump = false; stuck = reverse = 0; totalStuck = 0; } // dig in and drag the catch
             c.steer = Mathf.Clamp(c.steer, -1, 1); v.car.cmd = c; Shoot(dt);
         }
 
         void Shoot(float dt)
         {
             v.target = enemy; v.fireMg = false; special -= dt; mineT -= dt; if (enemy == null || !enemy.Alive) return; Vector3 to = enemy.Center - v.Center; float d = to.magnitude, a = Vector3.Angle(transform.forward, to); seeT -= dt;
+            if (hook) { if (seeT <= 0) { seeT = .2f; see = !Physics.Linecast(v.Center + Vector3.up * .9f, enemy.Center + Vector3.up * .5f, Layers.World, QueryTriggerInteraction.Ignore); } hook.Think(enemy, d, see); return; }
             if (kind != null && kind.bomb) { if (d < 5.2f) { FX.Explosion(v.Center, 8); Explode.Damage(v.Center, 8.5f, 62 * v.mods.damage, 9, v, v, "Firecracker"); v.SelfDestruct(); } return; }
             if (seeT <= 0) { seeT = .2f; see = !Physics.Linecast(v.Center + Vector3.up * .9f, enemy.Center + Vector3.up * .5f, Layers.World, QueryTriggerInteraction.Ignore); scatter = Random.value; }
             v.fireMg = v.hasGun && see && d < 55 && a < 10 && (v.isPlayer || scatter < .65f); if (v.current < 0) return; var w = GameTuning.I.weapons[v.current]; bool arc = w.gravity > 0 || w.homing > 60;
