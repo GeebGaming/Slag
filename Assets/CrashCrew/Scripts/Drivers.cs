@@ -89,7 +89,8 @@ namespace CrashCrew
             Vector3 eye = v.Eye, dir = v.AimRotation * Vector3.forward; var w = GameTuning.I.weapons[v.current]; bool mortar = w.gravity > 0; float max = mortar ? 72 : 210;
             v.aimHit = Vehicle.Trace(eye, dir, max, 0, v, out var h) ? h.point : eye + dir * max; if ((v.aimHit - eye).magnitude < 3) v.aimHit = eye + dir * 3;
             if (mortar && Physics.Raycast(v.aimHit + Vector3.up * .5f - dir * .3f, Vector3.down, out var g, 60, Layers.World, QueryTriggerInteraction.Ignore)) v.aimHit = g.point;
-            v.lockOn = null; float best = w.homing > 60 ? 14 : 7; if (w.homing > 0) foreach (var o in GameManager.I.vehicles) { if (!o || !o.Alive || o.team == v.team) continue; var to = o.Center - eye; float an = Vector3.Angle(dir, to); if (an < best && to.magnitude < 170 && !Physics.Linecast(eye, o.Center + Vector3.up * .5f, Layers.World, QueryTriggerInteraction.Ignore)) { best = an; v.lockOn = o; } }
+            // only a scope upgrade locks homing weapons on while manning the gun
+            v.lockOn = null; float best = w.homing > 60 ? 14 : 7; if (w.homing > 0 && v.mods.Scoped) foreach (var o in GameManager.I.vehicles) { if (!o || !o.Alive || o.team == v.team) continue; var to = o.Center - eye; float an = Vector3.Angle(dir, to); if (an < best && to.magnitude < 170 && !Physics.Linecast(eye, o.Center + Vector3.up * .5f, Layers.World, QueryTriggerInteraction.Ignore)) { best = an; v.lockOn = o; } }
             Mark(mortar); if (mortar) marker.transform.position = v.aimHit + Vector3.up * .15f;
         }
         void Mark(bool on)

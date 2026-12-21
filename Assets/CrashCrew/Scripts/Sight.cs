@@ -6,29 +6,33 @@ using UnityEngine.UI;
 
 namespace CrashCrew
 {
-    /// <summary>The gun camera. Manning the roof gun cuts to a targeting screen. The X-ray Vision upgrade turns the picture into green night vision with every car lit up, even behind cover.</summary>
+    /// <summary>The gun camera. Manning the roof gun is a plain zoomed aim. The Targeting Scope upgrade turns it into a green targeting screen with lock-on;
+    /// the X-ray Scope upgrade makes the same screen blue night vision with every car lit up, even behind cover.</summary>
     [DefaultExecutionOrder(-50)]
     public class Sight : MonoBehaviour
     {
-        public static Sight I; public static bool On, XRay; Volume vol, feed; ColorAdjustments tone; Material mat; MaterialPropertyBlock[] looks;
+        public static Sight I; public static bool On, XRay; public static readonly Color Green = new Color(.36f, 1, .42f); Volume vol, feed; ColorAdjustments tone; Material mat; MaterialPropertyBlock[] looks;
         class Body { public MeshRenderer r; public Mesh m; } readonly Dictionary<Vehicle, List<Body>> bodies = new Dictionary<Vehicle, List<Body>>(); float rescan;
 
         public static void Create()
         {
             if (I) return; On = XRay = false; I = new GameObject("Sight").AddComponent<Sight>(); var v = I.vol = I.gameObject.AddComponent<Volume>(); v.isGlobal = true; v.priority = 30; v.weight = 0; var p = ScriptableObject.CreateInstance<VolumeProfile>(); v.sharedProfile = p;
-            // one phosphor: everything becomes a shade of green
-            var c = p.Add<ChannelMixer>(false); c.redOutRedIn.Override(6); c.redOutGreenIn.Override(13); c.redOutBlueIn.Override(4); c.greenOutRedIn.Override(27); c.greenOutGreenIn.Override(60); c.greenOutBlueIn.Override(16); c.blueOutRedIn.Override(6); c.blueOutGreenIn.Override(9); c.blueOutBlueIn.Override(5);
+            // one phosphor: everything becomes a shade of cyan-blue (X-ray Scope)
+            var c = p.Add<ChannelMixer>(false); c.redOutRedIn.Override(4); c.redOutGreenIn.Override(9); c.redOutBlueIn.Override(3); c.greenOutRedIn.Override(18); c.greenOutGreenIn.Override(40); c.greenOutBlueIn.Override(11); c.blueOutRedIn.Override(27); c.blueOutGreenIn.Override(60); c.blueOutBlueIn.Override(16);
             var t = I.tone = p.Add<ColorAdjustments>(false); t.saturation.Override(0); t.contrast.Override(14); t.postExposure.Override(0); p.Add<WhiteBalance>(false).temperature.Override(0); var g = p.Add<Vignette>(false); g.intensity.Override(.46f); g.smoothness.Override(.5f); var n = p.Add<FilmGrain>(false); n.type.Override(FilmGrainLookup.Medium3); n.intensity.Override(.4f); var b = p.Add<Bloom>(false); b.intensity.Override(.7f); b.threshold.Override(.9f);
-            // without the upgrade: the same screen showing an ordinary, slightly washed-out camera picture
+            // Targeting Scope: the same screen showing an ordinary, slightly washed-out camera picture
             var fv = I.feed = I.gameObject.AddComponent<Volume>(); fv.isGlobal = true; fv.priority = 29; fv.weight = 0; var fp = ScriptableObject.CreateInstance<VolumeProfile>(); fv.sharedProfile = fp; var ft = fp.Add<ColorAdjustments>(false); ft.saturation.Override(-42); ft.colorFilter.Override(new Color(.86f, .96f, .88f)); var fg = fp.Add<Vignette>(false); fg.intensity.Override(.4f); fg.smoothness.Override(.5f); var fn = fp.Add<FilmGrain>(false); fn.type.Override(FilmGrainLookup.Medium3); fn.intensity.Override(.35f);
-            I.mat = new Material(Resources.Load<Shader>("Shaders/Highlight")); I.looks = new MaterialPropertyBlock[3]; for (int i = 0; i < 3; i++) { var m = I.looks[i] = new MaterialPropertyBlock(); m.SetColor("_Color", Color.white * (i == 0 ? .16f : i == 1 ? .85f : 1.9f)); m.SetFloat("_Body", i == 0 ? .25f : i == 1 ? .42f : .5f); m.SetFloat("_Line", i == 2 ? 1.5f : i == 0 ? .7f : 1); }
+            I.mat = new Material(Resources.Load<Shader>("Shaders/Highlight")); I.looks = new MaterialPropertyBlock[3]; for (int i = 0; i < 3; i++) { var m = I.looks[i] = new MaterialPropertyBlock(); m.SetColor("_Color", Color.white * (i == 0 ? .16f : i == 1 ? .85f : 1.9f)); m.SetFloat("_Body", i == 0 ? .25f : i == 1 ? .42f : .5f); m.SetFloat("_Line", i == 2 ? 1.5f : i == 0 ? .7f : 1); m.SetFloat("_Ghost", 1); }
         }
 
         void LateUpdate()
         {
-            var G = GameManager.I; var me = G ? G.player : null; var C = ChaseCamera.I; bool on = me && me.manned && me.Alive && me.HasTurret && C && C.Cine < .02f; if (me) me.ShowSelf(!on); if (on && !On) AudioMan.UI("lock", .35f); On = on; XRay = on && me.mods.xray > 0; vol.weight = XRay ? 1 : 0; feed.weight = on ? 1 : 0; if (!XRay) return;
+            var G = GameManager.I; var me = G ? G.player : null; var C = ChaseCamera.I; bool aim = me && me.manned && me.Alive && me.HasTurret && C && C.Cine < .02f; if (me) me.ShowSelf(!aim);
+            // without a scope upgrade manning the gun is a plain zoomed aim: normal picture, no screen, no lock-on
+            bool on = aim && me.mods.Scoped; if (on && !On) AudioMan.UI("lock", .35f); On = on; XRay = on && me.mods.xray > 0; vol.weight = XRay ? 1 : 0; feed.weight = on ? 1 : 0; if (!on) return;
             var rig = G.arena ? G.arena.rig : null; if (rig != null) tone.postExposure.value = rig.exposure + (rig.Night ? 1.5f : rig.headlights ? -.15f : -.75f);
-            float even = Mathf.Pow(2, -.5f * tone.postExposure.value); for (int i = 0; i < 3; i++) looks[i].SetColor("_Color", Color.white * even * (i == 0 ? .2f : i == 1 ? .95f : 1.25f));
+            // X-ray: white highlights the phosphor tints blue, seen through walls. Targeting: green highlights, only where the car is in plain view.
+            float even = XRay ? Mathf.Pow(2, -.5f * tone.postExposure.value) : 1; Color hue = XRay ? Color.white : Green; for (int i = 0; i < 3; i++) { looks[i].SetColor("_Color", hue * even * (i == 0 ? .2f : i == 1 ? .95f : 1.25f)); looks[i].SetFloat("_Ghost", XRay ? 1 : 0); }
             rescan -= Time.unscaledDeltaTime; if (rescan <= 0) { rescan = .4f; bodies.Clear(); }
             foreach (var v in G.vehicles)
             {
@@ -43,7 +47,18 @@ namespace CrashCrew
     /// <summary>The targeting terminal: tabs for the guns, rulers for height and range, and what the car is doing in the corner.</summary>
     public partial class HUD
     {
-        static readonly Color Phos = new Color(.36f, 1, .42f), PhosDim = new Color(.2f, .66f, .27f), PhosInk = new Color(.01f, .07f, .025f);
+        // green for the Targeting Scope, cyan-blue for the X-ray Scope
+        static readonly Color[] PhosG = { new Color(.36f, 1, .42f), new Color(.2f, .66f, .27f), new Color(.01f, .07f, .025f) }, PhosB = { new Color(.36f, .8f, 1), new Color(.2f, .5f, .74f), new Color(.01f, .045f, .08f) };
+        static Color Phos { get { return Sight.XRay ? PhosB[0] : PhosG[0]; } }
+        static Color PhosDim { get { return Sight.XRay ? PhosB[1] : PhosG[1]; } }
+        static Color PhosInk { get { return Sight.XRay ? PhosB[2] : PhosG[2]; } }
+        bool termBlue;
+        /// <summary>Swaps every fixed screen element between the green and blue phosphor.</summary>
+        void Retint(bool blue)
+        {
+            termBlue = blue; Color[] from = blue ? PhosG : PhosB, to = blue ? PhosB : PhosG;
+            foreach (var g in term.GetComponentsInChildren<Graphic>(true)) for (int k = 0; k < 3; k++) { var c = g.color; if (Mathf.Abs(c.r - from[k].r) + Mathf.Abs(c.g - from[k].g) + Mathf.Abs(c.b - from[k].b) < .03f) { g.color = new Color(to[k].r, to[k].g, to[k].b, c.a); break; } }
+        }
         RectTransform term; Image sight, caretL, caretR, shutA, shutB; RawImage lines, snow; Text lockWord, rangeWord, telem, elev, reach, warnWord; class Tab { public RectTransform r; public Image bg, bar; public Text t; } readonly Tab[] gunTabs = new Tab[GameTuning.Guns], foot = new Tab[4]; bool wasOn; float cut;
 
         Tab MakeTab(bool top) { var bg = Kit.Img(term, null, Phos, top ? Kit.TC : Kit.BC, Vector2.zero, new Vector2(100, 34)); return new Tab { r = bg.rectTransform, bg = bg, t = Kit.Txt(bg.transform, "", 25, Phos, Kit.CC, Vector2.zero, new Vector2(600, 34), TextAnchor.MiddleCenter, true), bar = Kit.Img(bg.transform, null, Phos, Kit.BL, new Vector2(0, -7), new Vector2(0, 4)) }; }
@@ -71,7 +86,7 @@ namespace CrashCrew
 
         void Terminal(float dt)
         {
-            bool on = Sight.On; if (on != wasOn) { wasOn = on; cut = on ? .3f : .16f; term.gameObject.SetActive(on); } cut -= dt; float c = Mathf.Clamp01(cut / .3f), shut = on ? Mathf.Pow(Mathf.Clamp01((cut - .13f) / .17f), 2) : Mathf.Pow(Mathf.Clamp01(cut / .16f), 2); shutA.rectTransform.sizeDelta = shutB.rectTransform.sizeDelta = new Vector2(4000, 538 * shut); if (!on) return;
+            bool on = Sight.On; if (on != wasOn) { wasOn = on; cut = on ? .3f : .16f; term.gameObject.SetActive(on); } if (on && termBlue != Sight.XRay) Retint(Sight.XRay); cut -= dt; float c = Mathf.Clamp01(cut / .3f), shut = on ? Mathf.Pow(Mathf.Clamp01((cut - .13f) / .17f), 2) : Mathf.Pow(Mathf.Clamp01(cut / .16f), 2); shutA.rectTransform.sizeDelta = shutB.rectTransform.sizeDelta = new Vector2(4000, 538 * shut); if (!on) return;
             var T = GameTuning.I; float time = Time.unscaledTime; snow.color = new Color(1, 1, 1, .6f * c + gaugeHit * .2f); snow.enabled = snow.color.a > .01f; snow.uvRect = new Rect(Mathf.Floor(time * 30) * .37f % 1, Mathf.Floor(time * 30) * .61f % 1, 1.5f, 1.5f); lines.uvRect = new Rect(0, time * .6f % 1, 1, 270);
             // guns
             float total = 0; for (int pass = 0; pass < 2; pass++) { float x = -total / 2; total = 0; for (int i = 0; i < GameTuning.Guns; i++) { if (p.level[i] <= 0) { gunTabs[i].r.gameObject.SetActive(false); continue; } int n = p.Charges(i); float w = Put(gunTabs[i], x, -42, T.weapons[i].name + "  " + n, i == p.current, n > 0, p.charge[i] >= p.MaxCharge(i) ? 1 : p.charge[i] % 1); x += w; total += w; } total -= 18; }

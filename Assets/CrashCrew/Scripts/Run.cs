@@ -11,7 +11,9 @@ namespace CrashCrew
     {
         public float armor = 1, damage = 1, mg = 1, special = 1, speed = 1, accel = 1, ram = 1, turbo = 1, recharge = 1, taken = 1, healOnKill, regen;
         public float crit, critMult = 2, burn, shock, chill, blast, ramHeal, ramBlast, trail, magnet = 1, scrap = 1, slam, thorns, barrier, leech, freeShot, reflex = 1, tire = 1, boostGuard = 1, rage, mineDamage = 1, luck;
-        public int flail, xray, mirror, mines, extraShots, drones, charges, mineCluster;
+        public int flail, xray, scope, mirror, mines, extraShots, drones, charges, mineCluster;
+        /// <summary>A Targeting or X-ray Scope: the roof gun gets the targeting screen and lock-on.</summary>
+        public bool Scoped { get { return scope > 0 || xray > 0; } }
     }
 
     public class Upgrade
@@ -31,7 +33,8 @@ namespace CrashCrew
             U(R, "slam", "SUSPENSION BOMB", "Landing from a jump sends out a shockwave", m => m.slam += 30), U(R, "rhino", "RHINO PLATING", "Take 45% less damage during turbo", m => m.boostGuard *= .55f, 2), U(R, "eater", "CAR EATER", "Ramming repairs 4 armor", m => m.ramHeal += 4), U(R, "barrier", "SHIELD CELL", "A 40-point shield that recharges out of combat", m => m.barrier += 40),
             U(R, "weldr", "SELF-WELDER", "Repair 1.5 armor per second when out of combat", m => m.regen += 1.5f, 2), U(R, "cluster", "CLUSTER MINES", "Mines burst into 3 bomblets, +40% mine damage", m => { m.mineCluster += 3; m.mineDamage += .4f; }, 2), U(R, "spare", "SPARE MAGAZINE", "Every weapon holds one more charge", m => m.charges += 1, 2), U(R, "dozer", "BLAST PLOW", "Ramming sets off an explosion", m => m.ramBlast += 22), U(R, "spite", "SPITE SPIKES", "Rivals that ram you take the damage back", m => m.thorns += 1, 2),
             U(C, "mirror", "REARVIEW CAM", "Live rear view on your screen, with a warning before anyone rams you", m => m.mirror += 1, 1),
-            U(R, "xray", "X-RAY VISION", "Your roof gun camera gets night vision and sees rival cars through walls", m => m.xray += 1, 1),
+            U(R, "tscope", "TARGETING SCOPE", "Your roof gun gets a green targeting screen that locks homing weapons onto rivals in sight", m => m.scope += 1, 1),
+            U(R, "xray", "X-RAY SCOPE", "Your roof gun gets a blue night-vision scope that locks on and sees rival cars through walls", m => m.xray += 1, 1),
             U(R, "flail", "WRECKING FLAIL", "Tow a spiked ball on a chain. Whip it into rivals: the faster it swings, the harder it hits", m => m.flail += 1, 2),
             U(R, "runflat", "RUN-FLATS", "Tires take 80% more punishment, and bare rims slow you less", m => m.tire += .8f, 2),
             U(R, "reflex", "QUICK REFLEXES", "Slow motion lasts 50% longer, and close calls repair 10 armor", m => m.reflex += .5f, 2),
