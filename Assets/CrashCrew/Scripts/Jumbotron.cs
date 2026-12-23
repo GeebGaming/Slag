@@ -5,7 +5,7 @@ using UnityEngine.Rendering.Universal;
 namespace CrashCrew
 {
     /// <summary>
-    /// Big LED screens on poles around the arena, all showing one live feed: a camera circling your car, cuts to the latest
+    /// Big LED screens above the stands, one on each side and all outside the wall, all showing one live feed: a camera circling your car, cuts to the latest
     /// big explosion, and the crowd going wild (Kenney fans cheering in a small grandstand hidden far below the arena).
     /// One shared low-resolution camera draws the feed a few times a second, so it costs little even on phones.
     /// </summary>
@@ -34,25 +34,22 @@ namespace CrashCrew
         }
 
         /// <summary>A big explosion or a wreck somewhere: the screens cut to it, then to the crowd losing its mind.</summary>
-        public static void Hot(Vector3 p, float r) { if (!I || r < 5 || I.screens.Count == 0) return; I.hot = p; I.hotAt = Time.time; if (I.mode != Mode.Action) { I.mode = Mode.Action; I.modeT = 2.6f; } I.wild = 1; }
+        public static void Hot(Vector3 p, float r) { if (r >= 5) Crowd.Cheer(Mathf.Clamp01(r / 9)); if (!I || r < 5 || I.screens.Count == 0) return; I.hot = p; I.hotAt = Time.time; if (I.mode != Mode.Action) { I.mode = Mode.Action; I.modeT = 2.6f; } I.wild = 1; }
 
         /// <summary>Puts the screens up around a fight arena (they go when the arena does).</summary>
         public static void Build(Arena a)
         {
-            if (!I || !a) return; I.screens.Clear(); I.tags.Clear(); int n = Perf.Low ? 2 : 4; float r = a.half * .9f, off = Random.Range(0, 360f);
-            var frame = Assets.Flat(0x15181d, 0, .3f); var pole = Assets.Flat(0x3a3f47, 0, .4f); var box = Geo.Box(Vector3.one);
-            for (int i = 0; i < n; i++)
+            if (!I || !a) return; I.screens.Clear(); I.tags.Clear();
+            var frame = Assets.Flat(0x15181d, 0, .3f); var box = Geo.Box(Vector3.one);
+            for (int i = 0; i < a.screenSpots.Count; i++)
             {
-                float ang = (off + i * 360f / n) * Mathf.Deg2Rad; var p = new Vector3(Mathf.Cos(ang) * r, 0, Mathf.Sin(ang) * r);
-                float ground = Physics.Raycast(p + Vector3.up * 200, Vector3.down, out var hit, 400, 1) ? hit.point.y : 0; p.y = ground;
-                var root = new GameObject("Jumbotron " + (i + 1)).transform; root.SetParent(a.transform, false); root.position = p; root.rotation = Quaternion.LookRotation(new Vector3(-p.x, 0, -p.z));
-                float W = Perf.Low ? 15 : 13, H = W * 9 / 16, lift = 9;
-                for (int s = -1; s <= 1; s += 2) { var pl = Geo.Obj("Pole", box, pole, root, new Vector3(s * W * .3f, (lift + H * .5f) * .5f, -.6f), Quaternion.identity); pl.transform.localScale = new Vector3(.6f, lift + H * .5f, .6f); pl.AddComponent<BoxCollider>(); }
-                var back = Geo.Obj("Frame", box, frame, root, new Vector3(0, lift + H * .5f, -.35f), Quaternion.identity); back.transform.localScale = new Vector3(W + .8f, H + .8f, .6f);
-                var q = GameObject.CreatePrimitive(PrimitiveType.Quad); Destroy(q.GetComponent<Collider>()); q.name = "Screen"; q.layer = ScreenLayer; q.transform.SetParent(root, false); q.transform.localPosition = new Vector3(0, lift + H * .5f, 0); q.transform.localRotation = Quaternion.Euler(0, 180, 0); q.transform.localScale = new Vector3(W, H, 1);
+                var (at, rot, W) = a.screenSpots[i]; float H = W * 9 / 16, k = W / 13; const float lift = 0;
+                var root = new GameObject("Jumbotron " + (i + 1)).transform; root.SetParent(a.transform, false); root.position = at; root.rotation = rot * Quaternion.Euler(5, 0, 0); /* tipped down toward the cars; the arena builds the legs */
+                var back = Geo.Obj("Frame", box, frame, root, new Vector3(0, lift + H * .5f, -.35f), Quaternion.identity); back.transform.localScale = new Vector3(W + .8f * k, H + .8f * k, .6f);
+                var q = GameObject.CreatePrimitive(PrimitiveType.Quad); DestroyImmediate(q.GetComponent<Collider>()); q.name = "Screen"; q.layer = ScreenLayer; q.transform.SetParent(root, false); q.transform.localPosition = new Vector3(0, lift + H * .5f, 0); q.transform.localRotation = Quaternion.Euler(0, 180, 0); q.transform.localScale = new Vector3(W, H, 1);
                 var mr = q.GetComponent<MeshRenderer>(); mr.sharedMaterial = I.screenMat; mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
                 I.screens.Add(q.transform);
-                if (I.textMat) { I.Label(root, "● CRASH CREW LIVE", new Vector3(W * .5f - .5f, lift + H - .55f, .05f), .55f, TextAnchor.UpperLeft, Color.white); I.tags.Add(I.Label(root, "", new Vector3(W * .5f - .5f, lift + .45f, .05f), .5f, TextAnchor.LowerLeft, new Color(1, .75f, .2f))); }
+                if (I.textMat) { I.Label(root, "● CRASH CREW LIVE", new Vector3(W * .5f - .5f * k, lift + H - .55f * k, .08f), .55f * k, TextAnchor.UpperLeft, Color.white); I.tags.Add(I.Label(root, "", new Vector3(W * .5f - .5f * k, lift + .45f * k, .08f), .5f * k, TextAnchor.LowerLeft, new Color(1, .75f, .2f))); }
             }
             I.mode = Mode.Player; I.modeT = 5; I.orbit = Random.Range(0, 360f);
         }

@@ -68,7 +68,7 @@ namespace CrashCrew
         {
             path.Clear(); int s = Idx(a), t = Idx(b); if (!walk[s]) s = Idx(Nearest(a)); if (!reach[t]) t = Idx(Nearest(b));
             run++; heap.Clear(); g[s] = 0; from[s] = -1; stamp[s] = run; Push(0, s); int guard = 0; Vector3 tp = Pos(t);
-            while (heap.Count > 0 && guard++ < 6000)
+            while (heap.Count > 0 && guard++ < Mathf.Max(6000, n * n * 5 / 4))
             {
                 int i = Pop(); if (i == t) { for (int c = t; c != -1; c = from[c]) path.Add(Pos(c)); path.Reverse(); return true; }
                 for (int d = 0; d < 8; d++)

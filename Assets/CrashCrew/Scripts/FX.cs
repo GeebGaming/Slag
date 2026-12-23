@@ -151,11 +151,13 @@ namespace CrashCrew
             if (sfx != null) AudioMan.Play(sfx, p, vol, Random.Range(.88f, 1.12f), 160); if (r > 5 && sfx != null) AudioMan.Play("rumble", p, Mathf.Min(1, .45f * q), Random.Range(.9f, 1.1f), 220); ChaseCamera.Shake(p, q * 1.25f);
         }
 
+        /// <summary>How much a near blast brightens the whole screen, 0 to 1. Off: it bleached the orange out of the fire.</summary>
+        const float Punch = 0;
         static void Fireball(Vector3 p, float r, bool full)
         {
             float q = Mathf.Clamp(r / 6f, .2f, 2.4f); bool big = r > 3.5f && full; float near = ChaseCamera.I ? Mathf.Clamp01(1 - Vector3.Distance(p, ChaseCamera.I.transform.position) / (30 + r * 7)) : 0;
             // the flash: one blinding frame, then a hot core
-            Glare(p, Vector3.zero, r * 3.4f, .07f, new Color(1, .6f, .28f)); Glare(p, Vector3.zero, r * 2.2f, .22f, new Color(.8f, .3f, .08f)); if (full) { I.punch = Mathf.Max(I.punch, near * Mathf.Min(1, q * .75f) * (1 - I.tired)); I.tired = Mathf.Min(.85f, I.tired + near * .4f); }
+            Glare(p, Vector3.zero, r * 3.4f, .07f, new Color(1, .6f, .28f)); Glare(p, Vector3.zero, r * 2.2f, .22f, new Color(.8f, .3f, .08f)); if (full) { I.punch = Mathf.Max(I.punch, near * Mathf.Min(1, q * .75f) * (1 - I.tired) * Punch); I.tired = Mathf.Min(.85f, I.tired + near * .4f); }
             float land = Physics.Raycast(p + Vector3.up * .5f, Vector3.down, out var under, r * 2 + 2, Layers.World, QueryTriggerInteraction.Ignore) ? under.point.y : p.y - 40;
             // the fireball: billows thrown out hard and stopped by the air, hot in the middle, that burn out into smoke
             float many = Perf.Low ? .55f : 1; for (int i = 0; i < (32 * q + 7) * many; i++) { var d = Random.insideUnitSphere; d.y = Mathf.Abs(d.y) * 1.2f - .1f; Billow(p + d * r * .25f, d * r * 3.1f, r * Random.Range(.38f, .72f), Random.Range(.8f, 1.6f), r, .26f, land); }

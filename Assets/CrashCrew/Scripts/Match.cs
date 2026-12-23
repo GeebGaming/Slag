@@ -124,13 +124,18 @@ namespace CrashCrew
         /// <summary>Deadlock's street grid: 24 blocks, alleys, a central plaza, and garages whose roofs you can drive onto.</summary>
         void City()
         {
-            const float P0 = 46, S = 26; half = P0 * 2.5f + 10; DustColor = new Color(.5f, .48f, .6f);
+            const int N = 3; const float P0 = 46, S = 26; half = P0 * (N + .5f) + 10; DustColor = new Color(.5f, .48f, .6f);
             Sky();
             B(0, -2, 0, 2400, 2, 2400, asphalt); Walls(4.5f, concrete, hazard); var line = Assets.Surface("", new Color(.9f, .68f, .22f)); var white = Assets.Surface("", new Color(.8f, .8f, .84f)); var garage = Assets.Surface("concrete", new Color(.62f, .5f, .58f));
-            for (int i = 0; i < 34; i++) { float a = i / 34f * 6.283f, d = half * 1.42f + 30 + rnd.Next(40); B(Mathf.Cos(a) * d, 0, Mathf.Sin(a) * d, 24, 24 + rnd.Next(60), 24, Assets.Surface("facade", new Color(.3f, .28f, .4f), .2f, 0, 2.2f), 0, false); }
-            for (int i = -2; i <= 2; i++) for (int j = -2; j <= 2; j++)
+            for (int i = 0; i < 34; i++) { float a = i / 34f * 6.283f, d = half * 1.42f + 40 + rnd.Next(40); B(Mathf.Cos(a) * d, 0, Mathf.Sin(a) * d, 24, 24 + rnd.Next(60), 24, Assets.Surface("facade", new Color(.3f, .28f, .4f), .2f, 0, 2.2f), 0, false); }
+            for (int i = -N; i <= N; i++) for (int j = -N; j <= N; j++)
                 {
                     if (i == 0 && j == 0) continue; float x = i * P0, z = j * P0; int near = Mathf.Abs(i) + Mathf.Abs(j); var tint = new Color(.42f + rnd.Next(4) * .07f, .4f + rnd.Next(4) * .06f, .5f + rnd.Next(3) * .08f);
+                    if (Mathf.Abs(i) == N || Mathf.Abs(j) == N)
+                    {   // the outer ring is looser: towers, ramps and cover with wide streets between
+                        bool cor = Mathf.Abs(i) == N && Mathf.Abs(j) == N; if (cor) { Barrels(x * .96f, z * .96f, 3); P(i == j ? PickupKind.Turbo : PickupKind.Weapon, x * .9f, z * .9f, (WeaponId)rnd.Next(6)); continue; }
+                        int o = rnd.Next(5); if (o < 2 && i != 0 && j != 0) Block(x, z, S - 6, S - 6, 16 + rnd.Next(6) * 5, tint); else Module(o <= 2 ? 7 : o == 3 ? 3 : 5, x, z, Mathf.Abs(j) == N ? 90 : 0); continue;
+                    }
                     if (near == 3) { bool alongX = Mathf.Abs(i) == 2; for (int s = -1; s <= 1; s += 2) { float h = 14 + rnd.Next(5) * 5; if (alongX) Block(x, z + s * 8.5f, S - 2, 8, h, tint); else Block(x + s * 8.5f, z, 8, S - 2, h, tint); } }
                     else if (Mathf.Abs(i) == 1 && Mathf.Abs(j) == 1)
                     {   // parking garage: ramp on the plaza side, jump off the far edge
@@ -138,9 +143,9 @@ namespace CrashCrew
                     }
                     else Block(x, z, S - 3, S - 3, 20 + rnd.Next(7) * 5, tint);
                 }
-            for (int r = -5; r <= 5; r += 2)
+            for (int r = -2 * N - 1; r <= 2 * N + 1; r += 2)
             {
-                float p = r * P0 / 2; for (int k = -13; k <= 13; k++) { float q = k * 9; float e = Mathf.Repeat(q + P0 * 2.5f, P0); if (e < 8 || e > P0 - 8) continue; B(p, 0, q, .3f, .02f, 4, line, 0, false); B(q, 0, p, 4, .02f, .3f, line, 0, false); }
+                float p = r * P0 / 2; for (int k = -18; k <= 18; k++) { float q = k * 9; float e = Mathf.Repeat(q + P0 * 2.5f, P0); if (e < 8 || e > P0 - 8) continue; B(p, 0, q, .3f, .02f, 4, line, 0, false); B(q, 0, p, 4, .02f, .3f, line, 0, false); }
             }
             for (int s = -1; s <= 1; s += 2) for (int t = -1; t <= 1; t += 2)
                 {

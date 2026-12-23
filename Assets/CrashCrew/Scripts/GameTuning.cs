@@ -190,7 +190,9 @@ namespace CrashCrew
         public float ventRival = .035f;
 
         [Header("Arenas")]
-        [Tooltip("Half the width of a fight arena, in metres.")] public float arenaHalf = 110;
+        [Tooltip("Half the width of a fight arena, in metres. This is the dial for bigger or smaller maps.")] public float arenaHalf = 200;
+        [Tooltip("How much wider the hand-built deathmatch arenas are than their original layout. The extra ring gets cover, ramps and pickups.")] [Range(1.4f, 1.8f)] public float classicGrow = 1.5f;
+        [Tooltip("Half the width of the Green Vale, in metres.")] public float valeHalf = 165;
         [Header("Laser, tow hook and trick upgrades")]
         [Tooltip("Laser: highest damage multiplier, seconds on one target to reach it, and how long the beam can slip off before the heat resets.")] public float laserMaxMult = 4.5f, laserRampTime = 2.5f, laserGrace = .2f;
         [Tooltip("Laser beam brightness cap (keeps bloom sane).")] public float laserGlowCap = 6;

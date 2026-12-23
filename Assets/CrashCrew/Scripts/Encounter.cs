@@ -62,7 +62,7 @@ namespace CrashCrew
 
         Vector3 Spot(float min, float max)
         {
-            var p = G.player.transform.position; Vector3 best = G.arena.nav.Random(); for (int i = 0; i < 30; i++) { var q = G.arena.nav.Random(); float d = Vector3.Distance(p, q); bool clear = true; foreach (var v in G.vehicles) if (v && Vector3.Distance(v.transform.position, q) < 8) clear = false; if (clear && d > min && d < max) return q; best = q; } return best;
+            var p = G.player.transform.position; Vector3 best = G.arena.nav.Random(); float off = 1e9f; for (int i = 0; i < 240; i++) { var q = G.arena.nav.Random(); float d = Vector3.Distance(p, q); bool clear = true; foreach (var v in G.vehicles) if (v && Vector3.Distance(v.transform.position, q) < 8) clear = false; if (!clear) continue; if (d > min && d < max) return q; float o = d < min ? (min - d) * 3 : d - max; if (o < off) { off = o; best = q; } /* the nearest miss, never across the map */ } return best;
         }
 
         /// <summary>Marks the landing spot, then drops the car in, so nothing ever appears on top of the player unannounced.</summary>

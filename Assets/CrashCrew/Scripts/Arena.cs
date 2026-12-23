@@ -20,7 +20,7 @@ namespace CrashCrew
         }
         Arena Done()
         {
-            var a = this; Backdrop(); Physics.SyncTransforms(); if (id != 4) PlaceCrane(); Weld(); art.Bake(transform); Physics.SyncTransforms(); a.nav = new NavGrid(a.half); if (crane) crane.gameObject.SetActive(false); var eye = crane ? -crane.transform.position.normalized * 30 : Vector3.zero; rig.Capture(nav.Nearest(eye) + Vector3.up * 9); if (crane) crane.gameObject.SetActive(true); DynamicGI.UpdateEnvironment(); return a;
+            var a = this; Backdrop(); Stands(); Physics.SyncTransforms(); if (id != 4) PlaceCrane(); Weld(); art.Bake(transform); Physics.SyncTransforms(); a.nav = new NavGrid(a.half); if (crane) crane.gameObject.SetActive(false); var eye = crane ? -crane.transform.position.normalized * 30 : Vector3.zero; rig.Capture(nav.Nearest(eye) + Vector3.up * 9); if (crane) crane.gameObject.SetActive(true); DynamicGI.UpdateEnvironment(); return a;
         }
 
         void Mats()
@@ -135,13 +135,15 @@ namespace CrashCrew
         void Sky() { rig.Apply(transform); }
 
         // ---- arenas
+        /// <summary>Hand-built arenas are this much wider than the layout they were drawn for.</summary>
+        static float Classic(float drawn) { return drawn * Mathf.Max(1, GameTuning.I.classicGrow); }
         void SalvageEnv()
         {
-            if (half == 0) half = 72; DustColor = new Color(.68f, .64f, .57f); Sky();
+            if (half == 0) half = Classic(72); DustColor = new Color(.68f, .64f, .57f); Sky();
             B(0, -2, 0, 2400, 2, 2400, ground); Walls(5, Assets.Surface("corrugated", new Color(.62f, .42f, .3f), .2f, .1f), hazard);
             for (int i = 0; i < 34; i++)
             {
-                float a = i / 34f * 6.283f, d = half * 1.42f + 24 + rnd.Next(60), px = Mathf.Cos(a) * d, pz = Mathf.Sin(a) * d; int k = rnd.Next(5);
+                float a = i / 34f * 6.283f, d = Mathf.Max(half * 1.42f + 24, half + StandDepth + 24) + rnd.Next(60), px = Mathf.Cos(a) * d, pz = Mathf.Sin(a) * d; int k = rnd.Next(5);
                 if (k < 3) art.Far(new Vector3(px, 0, pz), new Vector3(16 + rnd.Next(12), 12 + rnd.Next(44), 16 + rnd.Next(10)), new[] { 0x8A5A48, 0x5F7183, 0x94886F }[rnd.Next(3)]);
                 else if (k == 3) { float h = 30 + rnd.Next(16); var q = Quaternion.Euler(0, rnd.Next(360), 0); art.Piece(new Vector3(px, h / 2, pz), new Vector3(2.4f, h, 2.4f), q, District.Amber, 1); art.Piece(new Vector3(px, h, pz) + q * new Vector3(0, 0, 9), new Vector3(1.8f, 1.8f, 42), q, District.Amber, 1); art.Piece(new Vector3(px, h - 1.5f, pz) + q * new Vector3(0, 0, -10), new Vector3(3.4f, 3.6f, 4), q, District.Steel, 1); art.Piece(new Vector3(px, h - 7, pz) + q * new Vector3(0, 0, 25), new Vector3(.3f, 13, .3f), q, District.Steel, 1); }
                 else for (int c = 0; c < 1 + rnd.Next(4); c++) art.Container(new Vector3(px, c * 3.2f, pz), Quaternion.Euler(0, rnd.Next(4) * 45, 0), Cans[rnd.Next(Cans.Length)]);
@@ -166,14 +168,14 @@ namespace CrashCrew
             Junk(3, -60, 0, 24, new Vector3(0, 40, 0)); Junk(0, -59, 2.2f, 24, new Vector3(6, 120, 5)); Junk(5, 60, 0, 25, new Vector3(0, -30, 0)); Junk(4, 60, 2.2f, 26, new Vector3(-5, 60, 4)); Junk(1, 30, 1.9f, -24, new Vector3(0, 20, 180)); Junk(4, -30, 0, 24, new Vector3(0, 75, 0)); Junk(2, 62, 0, -24, new Vector3(0, 15, 0)); Junk(5, -62, 0, -22, new Vector3(0, 100, 0));
             P(PickupKind.Health, 8, -8); P(PickupKind.Health, -58, 58); P(PickupKind.Health, 58, -58); P(PickupKind.Turbo, 0, 46); P(PickupKind.Turbo, 0, -46); P(PickupKind.Mines, -8, 8); P(PickupKind.Mines, 54, 36);
             P(PickupKind.Weapon, 45.6f, 14, WeaponId.Cannon); P(PickupKind.Weapon, -45.6f, -14, WeaponId.MissileRack); P(PickupKind.Weapon, 33, -44, WeaponId.Mortar); P(PickupKind.Weapon, -33, 44, WeaponId.RocketPods); P(PickupKind.Weapon, 33, 44, WeaponId.TwinGuns); P(PickupKind.Weapon, -33, -44, WeaponId.Rotary); P(PickupKind.Weapon, 24, 0, WeaponId.RocketPods); P(PickupKind.Weapon, -24, 0, WeaponId.TwinGuns);
-            stage = new Vector3(0, 0, -50);
+            Outskirts(72); stage = new Vector3(0, 0, -50);
         }
 
         void PierEnv()
         {
-            if (half == 0) half = 76; DustColor = new Color(.42f, .46f, .55f); Sky();
+            if (half == 0) half = Classic(76); DustColor = new Color(.42f, .46f, .55f); Sky();
             B(0, -3, 0, half * 2 + 6, 3, half * 2 + 6, asphalt); B(0, -4, 0, 3000, .5f, 3000, Assets.Surface("", new Color(.02f, .05f, .09f), .93f, .1f), 0, false); Walls(3.5f, concrete, hazard);
-            for (int i = 0; i < 9; i++) { float x = -160 + i * 40; float h = 20 + rnd.Next(45); B(x, -4, 190 + rnd.Next(40), 26, h, 22, Assets.Surface("facade", new Color(.2f, .23f, .3f), .2f, 0, 2.2f), 0, false); }
+            for (int i = 0; i < 9; i++) { float x = -160 + i * 40; float h = 20 + rnd.Next(45); B(x, -4, half + StandDepth + 45 + rnd.Next(40), 26, h, 22, Assets.Surface("facade", new Color(.2f, .23f, .3f), .2f, 0, 2.2f), 0, false); }
         }
         void Pier()
         {
@@ -193,7 +195,7 @@ namespace CrashCrew
             R(0, 0, 66, 26, 4, 12, 0, concrete); R(0, 0, -66, 26, 4, 12, 180, concrete);
             P(PickupKind.Health, 0, 0); P(PickupKind.Health, 68, 62); P(PickupKind.Health, -68, -62); P(PickupKind.Turbo, 0, 22); P(PickupKind.Turbo, 0, -22); P(PickupKind.Mines, 68, -55); P(PickupKind.Mines, -68, 55);
             P(PickupKind.Weapon, 40, 0, WeaponId.Cannon); P(PickupKind.Weapon, -40, 0, WeaponId.MissileRack); P(PickupKind.Weapon, 0, 52, WeaponId.Rotary); P(PickupKind.Weapon, 0, -52, WeaponId.Mortar); P(PickupKind.Weapon, 24, 0 + 14, WeaponId.TwinGuns); P(PickupKind.Weapon, -24, -14, WeaponId.RocketPods); P(PickupKind.Weapon, 46, 24, WeaponId.RocketPods); P(PickupKind.Weapon, -46, -24, WeaponId.Mortar);
-            stage = new Vector3(0, 0, -54);
+            Outskirts(76); stage = new Vector3(0, 0, -54);
         }
 
         void Block(float x, float z, float w, float d, float h, Color tint)
@@ -202,7 +204,7 @@ namespace CrashCrew
         }
         void DowntownEnv()
         {
-            if (half == 0) half = 78; DustColor = new Color(.6f, .58f, .58f); Sky();
+            if (half == 0) half = Classic(78); DustColor = new Color(.6f, .58f, .58f); Sky();
             B(0, -2, 0, 2400, 2, 2400, asphalt); Walls(4, concrete, hazard);
             for (int i = 0; i < 30; i++) { float a = i / 30f * 6.283f, d = half * 1.42f + 34 + rnd.Next(40), v = .45f + (float)rnd.NextDouble() * .3f; B(Mathf.Cos(a) * d, 0, Mathf.Sin(a) * d, 22, 18 + rnd.Next(48), 22, Assets.Surface("facade", new Color(v, v * .9f, v), .2f, 0, 1.3f), 0, false); }
         }
@@ -221,7 +223,7 @@ namespace CrashCrew
             C(0, 0, 0, 7, 1.6f, concrete); C(0, 1.6f, 0, 3, 5, metal, 2.2f); Junk(5, 0, 6.7f, 0, new Vector3(-24, 30, 0)); C(0, 0, 0, 7.4f, .5f, hazard, -1, false);
             P(PickupKind.Health, 0, 13); P(PickupKind.Health, 68, 68); P(PickupKind.Health, -68, -68); P(PickupKind.Turbo, 26, 0); P(PickupKind.Turbo, -26, 0); P(PickupKind.Mines, 68, -66); P(PickupKind.Mines, -68, 66);
             P(PickupKind.Weapon, 36, 14, WeaponId.Cannon); P(PickupKind.Weapon, -36, 14, WeaponId.MissileRack); P(PickupKind.Weapon, 13.5f, 48, WeaponId.Mortar); P(PickupKind.Weapon, -13.5f, -48, WeaponId.Rotary); P(PickupKind.Weapon, 0, -30, WeaponId.RocketPods); P(PickupKind.Weapon, 0, 32, WeaponId.TwinGuns); P(PickupKind.Weapon, 64, -22, WeaponId.RocketPods); P(PickupKind.Weapon, -64, -22, WeaponId.TwinGuns);
-            stage = new Vector3(0, 0, -22);
+            Outskirts(78); stage = new Vector3(0, 0, -22);
         }
         // ---- procedural fights
         /// <summary>Deals modules onto a 5x5 board. Half the layouts are mirrored, which makes them read as designed.</summary>
@@ -250,9 +252,9 @@ namespace CrashCrew
                     int mx = sym == 0 ? L - x : sym == 1 ? x : L - x, mz = sym == 0 ? z : L - z; if (sym == 3 || used[mx, mz]) continue; used[mx, mz] = true; Module(m, (mx - M) * s, (mz - M) * s, sym == 2 ? yaw + 180 : sym == 0 ? (yaw % 180 == 90 ? yaw + 180 : yaw) : (yaw % 180 == 0 ? yaw + 180 : yaw));
                 }
             for (int i = 0; i < 4; i++) if (rnd.Next(3) == 0) { var p = Quaternion.Euler(0, i * 90, 0) * new Vector3((rnd.Next(3) - 1) * 28, 0, half - 5); R(p.x, 0, p.z, 20, 4, 10, i * 90, id == 0 ? ground : concrete); }
-            int posts = board > 5 ? 9 : 6; if (rig.lamps > .6f) for (int i = 0; i < posts; i++) { float ang = i / (float)posts * 6.283f + .4f; if (Hilly && OnTier(Mathf.Cos(ang) * ringR, Mathf.Sin(ang) * ringR, 4)) continue; Pad(Mathf.Cos(ang) * ringR, Mathf.Sin(ang) * ringR, 2.5f, 7, 0); Lamp(Mathf.Cos(ang) * ringR, Mathf.Sin(ang) * ringR, i % 2 == 0 ? new Color(1, .78f, .48f) : id == 1 ? new Color(.45f, .85f, 1) : new Color(1, .5f, .65f), 14, 1900, 52); }
-            var spots = new List<Vector3>(); for (int i = 0; i < 400 && spots.Count < Mathf.Clamp(Mathf.RoundToInt(6 * (half / 110) * (half / 110)), 6, 12); i++) { var p = new Vector3((float)(rnd.NextDouble() * 2 - 1) * (half - 14), 0, (float)(rnd.NextDouble() * 2 - 1) * (half - 14)); bool ok = (p - playerStart).magnitude > 30; foreach (var q in spots) if ((q - p).magnitude < 58) ok = false; if (ok) spots.Add(p); }
-            for (int i = 0; i < spots.Count; i++) P(i == 0 || i == 5 || i == 10 ? PickupKind.Health : i == 1 ? PickupKind.Turbo : i == 2 ? PickupKind.Mines : PickupKind.Weapon, spots[i].x, spots[i].z, (WeaponId)rnd.Next(6)); Scatter(); BuildGround();
+            int posts = board > 7 && !Perf.Low ? 12 : board > 5 ? 9 : 6; if (rig.lamps > .6f) for (int i = 0; i < posts; i++) { float ang = i / (float)posts * 6.283f + .4f; if (Hilly && OnTier(Mathf.Cos(ang) * ringR, Mathf.Sin(ang) * ringR, 4)) continue; Pad(Mathf.Cos(ang) * ringR, Mathf.Sin(ang) * ringR, 2.5f, 7, 0); Lamp(Mathf.Cos(ang) * ringR, Mathf.Sin(ang) * ringR, i % 2 == 0 ? new Color(1, .78f, .48f) : id == 1 ? new Color(.45f, .85f, 1) : new Color(1, .5f, .65f), 14, 1900, 52); }
+            var spots = new List<Vector3>(); for (int i = 0; i < 400 && spots.Count < Mathf.Clamp(Mathf.RoundToInt(6 * (half / 110) * (half / 110)), 6, 18); i++) { var p = new Vector3((float)(rnd.NextDouble() * 2 - 1) * (half - 14), 0, (float)(rnd.NextDouble() * 2 - 1) * (half - 14)); bool ok = (p - playerStart).magnitude > 30; foreach (var q in spots) if ((q - p).magnitude < 58) ok = false; if (ok) spots.Add(p); }
+            for (int i = 0; i < spots.Count; i++) P(i % 5 == 0 ? PickupKind.Health : i == 1 ? PickupKind.Turbo : i == 2 ? PickupKind.Mines : PickupKind.Weapon, spots[i].x, spots[i].z, (WeaponId)rnd.Next(6)); Scatter(); BuildGround();
         }
         int Centre() { int[][] c = { new[] { 3, 3, 8, 1 }, new[] { 3, 9, 1, 8 }, new[] { 10, 3, 7, 10 } }; return c[id][rnd.Next(4)]; }
         int Pick()

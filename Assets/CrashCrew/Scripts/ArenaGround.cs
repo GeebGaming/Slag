@@ -138,7 +138,7 @@ namespace CrashCrew
             var p = pieces[i]; float by = Pad(x, z, p.radius, p.blend); var go = Instantiate(p.gameObject, transform); go.name = "SetPiece " + p.name;
             go.transform.localPosition = new Vector3(x, by, z); go.transform.localRotation = Quaternion.Euler(0, p.spin ? yaw : 0, 0); SetPiecesPlaced++;
             foreach (var d in go.GetComponentsInChildren<Destructible>()) if (!d.target && !d.depot && !d.GetComponent<Rigidbody>()) Loose(d.gameObject, d.explosive ? 60 : 45, d.explosive ? PropKind.Can : PropKind.Box);
-            foreach (var t in go.GetComponentsInChildren<Transform>()) if (t.name.StartsWith("Pickup")) P(t.name.Contains("Health") ? PickupKind.Health : t.name.Contains("Turbo") ? PickupKind.Turbo : PickupKind.Weapon, t.position.x, t.position.z, (WeaponId)rnd.Next(6));
+            foreach (var t in go.GetComponentsInChildren<Transform>()) if (t.name.StartsWith("Pickup") && WallDist(t.position.x, t.position.z) > 8) P(t.name.Contains("Health") ? PickupKind.Health : t.name.Contains("Turbo") ? PickupKind.Turbo : PickupKind.Weapon, t.position.x, t.position.z, (WeaponId)rnd.Next(6));
         }
 
         /// <summary>Junk, crates and barrels clustered where a second noise is high, on ground that isn't too steep.</summary>

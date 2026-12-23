@@ -57,7 +57,9 @@ MonoBehaviour:
   vents: 4
   ventPlayer: 0.018
   ventRival: 0.035
-  arenaHalf: 150
+  arenaHalf: 200
+  classicGrow: 1.5
+  valeHalf: 165
   openGround: 0.22
   enemyArmor: 1
   enemyDamage: 0.19
