@@ -8,7 +8,7 @@ namespace CrashCrew
     public class FX : MonoBehaviour
     {
         static FX I;
-        ParticleSystem fire, smoke, spark, ring, dust, flash, tracer, chunk, ember, scorch, hot; Volume blast; float punch, tired;
+        ParticleSystem fire, smoke, spark, ring, dust, flash, tracer, chunk, billow, ember, scorch, hot; Volume blast; float punch, tired;
         struct Meteor { public Vector3 p, v; public float t, size, fx; } readonly System.Collections.Generic.List<Meteor> meteors = new System.Collections.Generic.List<Meteor>(); readonly System.Collections.Generic.List<(float at, Vector3 p, float r)> later = new System.Collections.Generic.List<(float, Vector3, float)>(); readonly System.Collections.Generic.List<(float until, Vector3 p, float r)> burning = new System.Collections.Generic.List<(float, Vector3, float)>();
         Light[] lights; float[] lightTtl; int nextLight;
 
@@ -17,7 +17,8 @@ namespace CrashCrew
         void Awake()
         {
             I = this;
-            fire = Puff("Fire", Assets.Puff(5), 2200, .5f, 1, 0, Color.white, Color.white, Color.white);
+            fire = Tongues("Fire", Assets.Flame(5), 2200); billow = Tongues("Billow", Assets.Blast(5), 900); var bs = billow.sizeOverLifetime; bs.size = new ParticleSystem.MinMaxCurve(1, new AnimationCurve(new Keyframe(0, .3f, 0, 7), new Keyframe(.16f, .85f, 1.2f, 1.2f), new Keyframe(1, 1.35f)));
+            var air = billow.velocityOverLifetime; air.enabled = true; air.speedModifier = new ParticleSystem.MinMaxCurve(1, new AnimationCurve(new Keyframe(0, 1, 0, -6), new Keyframe(.12f, .42f, -2.4f, -2.4f), new Keyframe(.35f, .16f, -.2f, -.2f), new Keyframe(1, .1f))); /* the air stops the blast almost at once, then it drifts */
             smoke = Puff("Smoke", Assets.Puff(0), 1500, .45f, 1, -.12f, Color.white, Color.white, Color.white);
             dust = Puff("Dust", Assets.Puff(0), 800, .4f, 1, 0, Color.white, Color.white, Color.white);
             flash = Make("Flash", Assets.Fx("fx_flash", true, 4), 300, 1, .6f, 0, Color.white, Color.white, Color.white);
@@ -31,7 +32,8 @@ namespace CrashCrew
             var rot = chunk.rotationOverLifetime; rot.enabled = true; rot.separateAxes = true; rot.x = 6; rot.y = 4; rot.z = 5;
             ember = Make("Ember", Assets.Fx("fx_glow", true, 7), 2500, 1, .2f, .22f, new Color(1, .85f, .5f), new Color(1, .42f, .1f), new Color(.9f, .12f, .02f)); var ns = ember.noise; ns.enabled = true; ns.strength = 2.6f; ns.frequency = .35f; ns.scrollSpeed = .6f;
             scorch = Make("Scorch", Assets.Fx("fx_scorch", false), 120, 1, 1, 0, Color.white, Color.white, Color.white, ParticleSystemRenderMode.HorizontalBillboard); hot = Make("Hot ground", Assets.Fx("fx_glow", true, 5), 80, 1, .8f, 0, new Color(1, .55f, .2f), new Color(1, .25f, .05f), new Color(.6f, .05f, 0), ParticleSystemRenderMode.HorizontalBillboard);
-            blast = gameObject.AddComponent<Volume>(); blast.isGlobal = true; blast.priority = 15; blast.weight = 0; var vp = ScriptableObject.CreateInstance<VolumeProfile>(); blast.sharedProfile = vp; var bl = vp.Add<Bloom>(false); bl.intensity.Override(.6f); bl.scatter.Override(.76f); vp.Add<ColorAdjustments>(false).postExposure.Override(.28f);
+            blast = gameObject.AddComponent<Volume>(); blast.isGlobal = true; blast.priority = 15; blast.weight = 0; var vp = ScriptableObject.CreateInstance<VolumeProfile>(); blast.sharedProfile = vp; var bl = vp.Add<Bloom>(false); bl.intensity.Override(.34f); bl.scatter.Override(.76f); vp.Add<ColorAdjustments>(false).postExposure.Override(.08f);
+            blazes = new Blaze[Perf.Low ? 3 : 8]; for (int i = 0; i < blazes.Length; i++) { var l = new GameObject("BlastLight").AddComponent<Light>(); l.transform.SetParent(transform); l.type = LightType.Point; l.shadows = LightShadows.None; l.enabled = false; blazes[i] = new Blaze { l = l }; }
             lights = new Light[8]; lightTtl = new float[8];
             for (int i = 0; i < 8; i++)
             {
@@ -44,6 +46,19 @@ namespace CrashCrew
         {
             var ps = Make(n, m, max, s0, peak, grav, a, b, c, ParticleSystemRenderMode.Mesh); var sz = ps.sizeOverLifetime; sz.size = new ParticleSystem.MinMaxCurve(1, new AnimationCurve(new Keyframe(0, s0 * .55f), new Keyframe(.25f, peak * .78f), new Keyframe(1, peak * 1.12f))); var col = ps.colorOverLifetime; col.enabled = true;
             var r = ps.GetComponent<ParticleSystemRenderer>(); r.mesh = Geo.Puff(); r.enableGPUInstancing = false; r.alignment = ParticleSystemRenderSpace.World; r.sortMode = ParticleSystemSortMode.Distance; var rot = ps.rotationOverLifetime; rot.enabled = true; rot.separateAxes = true; rot.x = .8f; rot.y = 1.1f; rot.z = .6f; puffs.Add(ps); return ps;
+        }
+        /// <summary>Tongues of fire: cards that always end in a point. The shader reads where each one points from its 3D rotation, which nothing else uses.</summary>
+        ParticleSystem Tongues(string n, Material m, int max)
+        {
+            var ps = Make(n, m, max, .5f, 1, 0, Color.white, Color.white, Color.white); var main = ps.main; main.startRotation3D = true; var sz = ps.sizeOverLifetime; sz.size = new ParticleSystem.MinMaxCurve(1, new AnimationCurve(new Keyframe(0, .45f), new Keyframe(.25f, .95f), new Keyframe(1, .8f)));
+            var r = ps.GetComponent<ParticleSystemRenderer>(); r.sortMode = ParticleSystemSortMode.Distance; r.SetActiveVertexStreams(new System.Collections.Generic.List<ParticleSystemVertexStream> { ParticleSystemVertexStream.Position, ParticleSystemVertexStream.Color, ParticleSystemVertexStream.UV, ParticleSystemVertexStream.StableRandomXY, ParticleSystemVertexStream.Center, ParticleSystemVertexStream.SizeX, ParticleSystemVertexStream.Rotation3D }); return ps;
+        }
+        /// <summary>One lump of an explosion. r is the blast radius; land is the height of the ground, which the fire melts into instead of being cut off by it; cool is how fast it turns to smoke, 1 being five times in its life.</summary>
+        static void Billow(Vector3 p, Vector3 v, float size, float life, float r, float cool, float land) { var e = new ParticleSystem.EmitParams { position = p, velocity = v, startSize = size, startLifetime = life, startColor = Color.white, rotation3D = new Vector3(land / 50, 1 / Mathf.Max(r, 1), cool) * Mathf.Rad2Deg }; I.billow.Emit(e, 1); }
+        /// <summary>One tongue of fire. tip is the way it points, whatever way it drifts; stretch makes it longer and thinner.</summary>
+        static void Fire(Vector3 p, Vector3 v, float size, float life, Vector3 tip, float stretch, Color c)
+        {
+            var e = new ParticleSystem.EmitParams { position = p, velocity = v, startSize = size, startLifetime = life, startColor = c, rotation3D = (tip.sqrMagnitude < 1e-4f ? Vector3.up : tip.normalized) * stretch * Mathf.Rad2Deg }; I.fire.Emit(e, 1);
         }
         readonly System.Collections.Generic.HashSet<ParticleSystem> puffs = new System.Collections.Generic.HashSet<ParticleSystem>();
 
@@ -89,19 +104,49 @@ namespace CrashCrew
                 if (lightTtl[i] <= 0) lights[i].enabled = false;
             }
             float dt = Time.deltaTime, real = Time.unscaledDeltaTime; punch = Mathf.MoveTowards(punch * Mathf.Exp(-real * 6), 0, real * .05f); tired = Mathf.MoveTowards(tired, 0, real * .6f); blast.weight = punch;
+            Highlights.Hush = true; /* an explosion's own aftermath: the reel replays the explosion itself */
+            Fly(dt); Burn(dt); Assets.Flame(5).SetFloat("_Dim", Night ? .5f : 1); /* the night grade is much brighter */
+            for (int i = later.Count - 1; i >= 0; i--) if (Time.time >= later[i].at) { var l = later[i]; later.RemoveAt(i); Fireball(l.p, l.r, false); AudioMan.Play("explosion", l.p, .5f, Random.Range(1.1f, 1.35f), 110); }
+            for (int i = burning.Count - 1; i >= 0; i--) { var b = burning[i]; if (Time.time > b.until) { burning.RemoveAt(i); continue; } if (Random.value < dt * 24) { var o = Random.insideUnitCircle * b.r; float left = Mathf.Clamp01(b.until - Time.time); Flame(b.p + new Vector3(o.x, .2f, o.y), Random.Range(.7f, 1.5f) * (.4f + left * .6f), Vector3.up * 3, .6f); } }
+            Highlights.Hush = false;
+        }
+        /// <summary>An explosion lighting up everything around it. These lights are only for explosions, so gunfire can never steal them.</summary>
+        class Blaze { public Light l; public float t, life, power; public float Now { get { return l.enabled ? l.intensity : 0; } } }
+        Blaze[] blazes; readonly Vector4[] glowAt = new Vector4[3], glowCol = new Vector4[3];
+        void Shine(Vector3 p, float r, bool full)
+        {
+            var rig = GameManager.I && GameManager.I.arena ? GameManager.I.arena.rig : Rig; bool night = rig != null && rig.Night, dim = rig != null && rig.headlights; Assets.Blast(5).SetFloat("_Glow", night ? 2.2f : 4.4f); /* the night grade is brighter, so the fire is not */ float q = Mathf.Clamp(r / 6f, .15f, 1.8f), power = (night ? 1050 : dim ? 650 : 480) * q * (full ? 1 : .5f); Blaze b = null;
+            foreach (var x in blazes) if (x.l.enabled && x.t < .7f && (x.l.transform.position - p).sqrMagnitude < (r + 5) * (r + 5)) { x.power = Mathf.Min(Mathf.Max(x.power, power) * 1.2f, 3200); x.t *= .5f; x.life = Mathf.Max(x.life, .5f + q * 1.7f); return; } /* a pile-up shares one light */
+            foreach (var x in blazes) if (b == null || x.Now < b.Now) b = x; if (b.Now > power) return;
+            b.t = 0; b.life = .5f + q * 1.7f; b.power = power; b.l.transform.position = p + Vector3.up * (1.2f + r * .5f); b.l.range = (night ? 46 : 32) + r * 4; b.l.enabled = true; b.l.intensity = power; b.l.color = new Color(1, .74f, .42f);
+        }
+        public static bool Night { get { var g = GameManager.I && GameManager.I.arena ? GameManager.I.arena.rig : Rig; return g != null && g.Night; } }
+        /// <summary>For previews without a game running.</summary>
+        public static LightRig Rig;
+        void Burn(float dt)
+        {
+            for (int i = 0; i < 3; i++) glowCol[i] = Vector4.zero; int n = 0;
+            foreach (var b in blazes)
+            {   // a white-hot flash, then the fireball's own flicker, cooling from yellow to deep orange
+                if (!b.l.enabled) continue; b.t += dt; float k = b.t / b.life; if (k >= 1) { b.l.enabled = false; continue; }
+                b.l.intensity = b.power * (1.3f * Mathf.Exp(-b.t * 13) + Mathf.Pow(1 - k, 1.8f) * (.72f + .5f * Mathf.PerlinNoise(b.t * 11, b.power))); b.l.color = Color.Lerp(new Color(1, .74f, .42f), new Color(1, .4f, .12f), Mathf.Sqrt(k));
+                if (n < 3) { var at = b.l.transform.position; glowAt[n] = new Vector4(at.x, at.y, at.z, .035f); glowCol[n++] = b.l.color * Mathf.Min(b.l.intensity * .006f, 5); }
+            }
+            Shader.SetGlobalVectorArray("_BlastPos", glowAt); Shader.SetGlobalVectorArray("_BlastCol", glowCol); /* smoke catches the glow too */
+        }
+        void Fly(float dt)
+        {
             for (int i = meteors.Count - 1; i >= 0; i--)
             {   // burning wreckage that leaves its own trail
                 var m = meteors[i]; m.v += Vector3.down * 20 * dt; m.p += m.v * dt; m.t -= dt; m.fx -= dt; if (m.p.y < .15f) { if (m.v.y < -7) { m.v = new Vector3(m.v.x * .5f, -m.v.y * .3f, m.v.z * .5f); Sparks(m.p, Vector3.up, 6, 8); } else { m.v = Vector3.zero; } m.p.y = .15f; }
-                while (m.fx <= 0) { m.fx += .03f; float k = Mathf.Clamp01(m.t); Emit(fire, m.p, Vector3.up * 1.2f, m.size * (.5f + k) * Random.Range(.8f, 1.2f), .42f, Color.white); if (Random.value < .25f) Emit(smoke, m.p, Vector3.up * 2, m.size * 1.5f, 1.1f, new Color(.13f, .12f, .12f, .5f)); } if (m.t <= 0) meteors.RemoveAt(i); else meteors[i] = m;
+                while (m.fx <= 0) { m.fx += .03f; float k = Mathf.Clamp01(m.t); Fire(m.p, Vector3.up * 1.2f, m.size * (.65f + k) * Random.Range(.9f, 1.4f), .42f, Vector3.up * 5 - m.v + Random.insideUnitSphere * 2, Random.Range(1.1f, 1.5f), Color.white); if (Random.value < .25f) Emit(smoke, m.p, Vector3.up * 2, m.size * 1.5f, 1.1f, new Color(.13f, .12f, .12f, .5f)); } if (m.t <= 0) meteors.RemoveAt(i); else meteors[i] = m;
             }
-            for (int i = later.Count - 1; i >= 0; i--) if (Time.time >= later[i].at) { var l = later[i]; later.RemoveAt(i); Fireball(l.p, l.r, false); AudioMan.Play("explosion", l.p, .5f, Random.Range(1.1f, 1.35f), 110); }
-            for (int i = burning.Count - 1; i >= 0; i--) { var b = burning[i]; if (Time.time > b.until) { burning.RemoveAt(i); continue; } if (Random.value < dt * 24) { var o = Random.insideUnitCircle * b.r; float left = Mathf.Clamp01(b.until - Time.time); Flame(b.p + new Vector3(o.x, .2f, o.y), Random.Range(.7f, 1.5f) * (.4f + left * .6f), Vector3.up * 3, .6f); } }
         }
 
         /// <summary>Everything that blows up comes through here. r is roughly the blast radius in metres.</summary>
         public static void Explosion(Vector3 p, float r, string sfx = "explosion", float vol = 1)
         {
-            if (I == null) return; float q = Mathf.Clamp(r / 6f, .25f, 2.4f); Fireball(p, r, true);
+            if (I == null) return; Highlights.Boom(p, r, sfx); Jumbotron.Hot(p, r); float q = Mathf.Clamp(r / 6f, .25f, 2.4f); Fireball(p, r, true);
             if (r > 5) for (int i = 0; i < Mathf.RoundToInt(2 * q); i++) { var o = Random.insideUnitSphere * r * .6f; o.y = Mathf.Abs(o.y) * .6f + .5f; I.later.Add((Time.time + Random.Range(.12f, .5f), p + o, r * Random.Range(.3f, .5f))); }
             if (sfx != null) AudioMan.Play(sfx, p, vol, Random.Range(.88f, 1.12f), 160); if (r > 5 && sfx != null) AudioMan.Play("rumble", p, Mathf.Min(1, .45f * q), Random.Range(.9f, 1.1f), 220); ChaseCamera.Shake(p, q * 1.25f);
         }
@@ -111,13 +156,15 @@ namespace CrashCrew
             float q = Mathf.Clamp(r / 6f, .2f, 2.4f); bool big = r > 3.5f && full; float near = ChaseCamera.I ? Mathf.Clamp01(1 - Vector3.Distance(p, ChaseCamera.I.transform.position) / (30 + r * 7)) : 0;
             // the flash: one blinding frame, then a hot core
             Glare(p, Vector3.zero, r * 3.4f, .07f, new Color(1, .6f, .28f)); Glare(p, Vector3.zero, r * 2.2f, .22f, new Color(.8f, .3f, .08f)); if (full) { I.punch = Mathf.Max(I.punch, near * Mathf.Min(1, q * .75f) * (1 - I.tired)); I.tired = Mathf.Min(.85f, I.tired + near * .4f); }
-            for (int i = 0; i < 9 * q + 3; i++) { var d = Random.insideUnitSphere; d.y = Mathf.Abs(d.y); Emit(I.fire, p + d * r * .22f, d * r * 2.1f, r * Random.Range(.45f, .8f), Random.Range(.4f, .8f), Color.white); }
-            // slower fire that rolls upward and turns to soot
-            for (int i = 0; i < 9 * q; i++) { var d = Random.insideUnitSphere; d.y = Mathf.Abs(d.y) * .6f; Emit(I.fire, p + d * r * .4f + Vector3.up * r * .1f, d * r * .6f + Vector3.up * r * Random.Range(.35f, .95f), r * Random.Range(.5f, .95f), Random.Range(1f, 2f), Color.white); }
-            for (int i = 0; i < 7 * q; i++) { var d = Random.insideUnitSphere; d.y = Mathf.Abs(d.y) + .3f; float g = Random.Range(.05f, .17f); Emit(I.smoke, p + d * r * .45f, d * r * .45f + Vector3.up * r * Random.Range(.25f, .6f), r * Random.Range(.7f, 1.2f), Random.Range(1.8f, 3.6f), new Color(g, g * .96f, g * .92f, .85f)); }
+            float land = Physics.Raycast(p + Vector3.up * .5f, Vector3.down, out var under, r * 2 + 2, Layers.World, QueryTriggerInteraction.Ignore) ? under.point.y : p.y - 40;
+            // the fireball: billows thrown out hard and stopped by the air, hot in the middle, that burn out into smoke
+            float many = Perf.Low ? .55f : 1; for (int i = 0; i < (32 * q + 7) * many; i++) { var d = Random.insideUnitSphere; d.y = Mathf.Abs(d.y) * 1.2f - .1f; Billow(p + d * r * .25f, d * r * 3.1f, r * Random.Range(.38f, .72f), Random.Range(.8f, 1.6f), r, .26f, land); }
+            // lumps that choke first: thick smoke that rolls up out of the fire and hangs around after it is gone
+            for (int i = 0; i < 17 * q * many; i++) { var d = Random.insideUnitSphere; d.y = Mathf.Abs(d.y) + .25f; Billow(p + d * r * .3f + Vector3.up * r * .1f, d * r * 1.5f + Vector3.up * r * Random.Range(.5f, 2.1f), r * Random.Range(.5f, .95f), Random.Range(2, 3.8f), r, Random.Range(1, 1.9f), land); }
+            for (int i = 0; i < 16 * q * many; i++) { var d = Random.onUnitSphere; d.y = Mathf.Abs(d.y) + .3f; Chunk(p, d * Random.Range(9, 27), .3f); }
             for (int i = 0; i < 22 * q + 5; i++) { var d = Random.onUnitSphere; d.y = Mathf.Abs(d.y); Emit(I.spark, p, d * Random.Range(12, 42), Random.Range(.14f, .34f), Random.Range(.35f, 1), Color.white, false); }
             for (int i = 0; i < 26 * q; i++) { var d = Random.insideUnitSphere; d.y = Mathf.Abs(d.y) + .25f; Emit(I.ember, p + d * r * .3f, d * Random.Range(5, 15), Random.Range(.1f, .26f), Random.Range(1.2f, 3.2f), Color.white, false); }
-            Flash(p, new Color(1, .58f, .24f), (full ? 420 : 150) * Mathf.Min(q, 1.5f), 31 + r * 4, 1.3f, 1 + r * .45f); if (!big) return;
+            I.Shine(p, r, full); if (!big) return;
             bool floor = Physics.Raycast(p + Vector3.up * .5f, Vector3.down, out var h, r * .8f + 1, Layers.World, QueryTriggerInteraction.Ignore); Emit(I.ring, p + Vector3.up * .3f, Vector3.zero, r * 4.2f, .42f, new Color(1, .42f, .14f, .5f)); Emit(I.ring, p + Vector3.up * .3f, Vector3.zero, r * 2.4f, .26f, new Color(1, .6f, .3f, .7f));
             if (floor)
             {   // blast wave kicks up dust, and the ground stays hot for a while
@@ -129,17 +176,18 @@ namespace CrashCrew
         }
 
         /// <summary>A burst of light with no fire.</summary>
-        public static void Flare(Vector3 p, Color c, float power, float range) { if (I == null) return; float d = ChaseCamera.I ? Vector3.Distance(p, ChaseCamera.I.transform.position) : 50; Flash(p - Vector3.up, c, power * Mathf.Lerp(.25f, .8f, d / 20), range, .35f); Glare(p, Vector3.zero, range * .09f, .1f, c); }
-        public static void Mote(Vector3 p, Vector3 v, Color c, float life) { if (I != null) Emit(I.spark, p, v, .3f, life, c, false); }
+        public static void Flare(Vector3 p, Color c, float power, float range) { Highlights.Note(Highlights.Fk.Flare, p, Vector3.zero, c, power, range); if (I == null) return; float d = ChaseCamera.I ? Vector3.Distance(p, ChaseCamera.I.transform.position) : 50; Flash(p - Vector3.up, c, power * Mathf.Lerp(.25f, .8f, d / 20), range, .35f); Glare(p, Vector3.zero, range * .09f, .1f, c); }
+        public static void Mote(Vector3 p, Vector3 v, Color c, float life) { Highlights.Note(Highlights.Fk.Mote, p, v, c, life); if (I != null) Emit(I.spark, p, v, .3f, life, c, false); }
 
-        static void Chunk(Vector3 p, Vector3 v)
+        static void Chunk(Vector3 p, Vector3 v, float k = 1)
         {
-            var e = new ParticleSystem.EmitParams { position = p, velocity = v, startSize3D = new Vector3(Random.Range(.1f, .5f), Random.Range(.05f, .2f), Random.Range(.1f, .5f)), startLifetime = Random.Range(.9f, 1.8f), rotation3D = Random.insideUnitSphere * 180, startColor = Color.white };
+            var e = new ParticleSystem.EmitParams { position = p, velocity = v, startSize3D = new Vector3(Random.Range(.1f, .5f), Random.Range(.05f, .2f), Random.Range(.1f, .5f)) * k, startLifetime = Random.Range(.9f, 1.8f), rotation3D = Random.insideUnitSphere * 180, startColor = Color.white };
             I.chunk.Emit(e, 1);
         }
 
         public static void Muzzle(Vector3 p, Vector3 dir, float size)
         {
+            Highlights.Note(Highlights.Fk.Muzzle, p, dir, default, size);
             if (I == null) return;
             Glare(p + dir * size * .25f, Vector3.zero, size * Random.Range(.8f, 1.2f), .06f, new Color(1, .8f, .45f));
             if (size > 1.5f) { for (int i = 0; i < 5; i++) Emit(I.smoke, p, dir * Random.Range(2, 8) + Random.insideUnitSphere, size * .5f, Random.Range(.4f, .9f), new Color(.6f, .58f, .55f, .4f)); Flash(p, new Color(1, .7f, .35f), 25 * size, 12, .15f); }
@@ -147,6 +195,7 @@ namespace CrashCrew
 
         public static void Tracer(Vector3 a, Vector3 b, Color c, float size = .28f)
         {
+            Highlights.Note(Highlights.Fk.Tracer, a, b, c, size);
             if (I == null) return;
             float d = Vector3.Distance(a, b); if (d < 1) return;
             Emit(I.tracer, a, (b - a) / d * 260, size, d / 260, c, false);
@@ -154,42 +203,69 @@ namespace CrashCrew
 
         public static void Bolt(Vector3 a, Vector3 b)
         {
+            Highlights.Note(Highlights.Fk.Bolt, a, b, default);
             if (I == null) return; Vector3 p = a; int n = 7; for (int i = 1; i <= n; i++) { var q = Vector3.Lerp(a, b, i / (float)n) + (i < n ? Random.insideUnitSphere * 1.1f : Vector3.zero); float d = Vector3.Distance(p, q); for (int k = 0; k < 4; k++) Emit(I.spark, Vector3.Lerp(p, q, k / 4f), (q - p) * 2, .45f, .2f, new Color(.4f, .75f, 1), false); p = q; }
             Glare(b, Vector3.zero, 3, .1f, new Color(.5f, .8f, 1));
         }
 
         public static void Sparks(Vector3 p, Vector3 n, int count, float speed = 9)
         {
+            Highlights.Note(Highlights.Fk.Sparks, p, n, default, speed, n: count);
             if (I == null) return;
             for (int i = 0; i < count; i++) Emit(I.spark, p, (n + Random.insideUnitSphere) * Random.Range(.4f, 1) * speed, Random.Range(.08f, .18f), Random.Range(.15f, .45f), Color.white, false);
         }
 
+        /// <summary>Hot sparks thrown back from a drifting wheel, colored by how charged the mini-turbo is.</summary>
+        public static void DriftSparks(Vector3 p, Vector3 back, Color c, int count)
+        {
+            Highlights.Note(Highlights.Fk.Drift, p, back, c, n: count);
+            if (I == null) return;
+            for (int i = 0; i < count; i++) Emit(I.spark, p, (back * 6 + Vector3.up * 2.5f + Random.insideUnitSphere * 2.5f) * Random.Range(.5f, 1), Random.Range(.08f, .16f), Random.Range(.12f, .3f), c, false);
+        }
+
         public static void Dust(Vector3 p, int count, float size)
         {
+            Highlights.Note(Highlights.Fk.Dust, p, Vector3.zero, default, size, n: count);
             if (I == null) return; Color c = Arena.DustColor;
             for (int i = 0; i < count; i++) { var d = Random.insideUnitSphere; d.y = Mathf.Abs(d.y) * .4f; c.a = .4f; Emit(I.dust, p + d, d * 5, size * Random.Range(.7f, 1.3f), Random.Range(.5f, 1.1f), c); }
         }
 
         public static void TireSmoke(Vector3 p)
         {
+            Highlights.Note(Highlights.Fk.Tire, p, Vector3.zero, default);
             if (I == null) return; Color c = Color.Lerp(Arena.DustColor, Color.white, .3f); c.a = .3f;
             Emit(I.dust, p + Random.insideUnitSphere * .2f, Vector3.up * .9f + Random.insideUnitSphere * .8f, Random.Range(.9f, 1.6f), Random.Range(.5f, 1.1f), c);
         }
 
         public static void Smoke(Vector3 p, float size, float grey, float alpha, Vector3 v, float life = 1.1f)
         {
+            Highlights.Note(Highlights.Fk.Smoke, p, v, default, size, grey, alpha, life);
             if (I != null) Emit(I.smoke, p, v + Random.insideUnitSphere * .5f, size, life * Random.Range(.8f, 1.2f), new Color(grey, grey, grey, alpha));
         }
 
-        public static void Flame(Vector3 p, float size, Vector3 v, float life = .45f, bool blue = false)
+        /// <summary>A lick of fire. It points the way it drifts, or along tip when that is given (fire on a moving car streams back).</summary>
+        public static void Flame(Vector3 p, float size, Vector3 v, float life = .45f, bool blue = false, Vector3 tip = default)
         {
-            if (I != null) { if (blue) Glare(p, v + Random.insideUnitSphere * .6f, size, life * Random.Range(.7f, 1.2f), new Color(.35f, .65f, 1)); else Emit(I.fire, p, v + Random.insideUnitSphere * .6f, size, life * Random.Range(.7f, 1.2f), Color.white); }
+            Highlights.Note(Highlights.Fk.Flame, p, v, new Color(tip.x, tip.y, tip.z), size, life, b: blue);
+            if (I != null) { var u = v + Random.insideUnitSphere * .6f; if (tip == default) tip = u + Vector3.up * 2; if (!blue && Random.value < (Perf.Low ? .1f : .35f)) Emit(I.ember, p + Random.insideUnitSphere * size * .3f, u + Vector3.up * Random.Range(1.5f, 4), Random.Range(.05f, .11f), Random.Range(.6f, 1.5f), Color.white, false); for (int i = blue ? 1 : 0; i < 2; i++) Fire(p + Vector3.Scale(Random.insideUnitSphere, new Vector3(.6f, .25f, .6f)) * size, u, size * Random.Range(.42f, .8f), life * Random.Range(.8f, 1.4f), tip.normalized + Random.insideUnitSphere * .3f, Random.Range(1, 1.4f) + Mathf.Min(.5f, tip.magnitude * .012f), blue ? new Color(.3f, .6f, 1) : Color.white); }
         }
 
-        public static void Ring(Vector3 p, float size, Color c, float life = .5f) { if (I != null) Emit(I.ring, p + Vector3.up * .25f, Vector3.zero, size, life, c); }
-        public static void Glow(Vector3 p, Color c, int n) { if (I != null) for (int i = 0; i < n; i++) Emit(I.spark, p + Random.insideUnitSphere * 1.4f, Vector3.up * Random.Range(3, 8), .25f, Random.Range(.4f, .9f), c, false); }
+        /// <summary>A car on fire: small separate flames out of its windows, hood, wheel wells and underneath, not one big one. Call it every frame.</summary>
+        public static void CarFire(Transform car, Bounds b, Vector3 vel, float perSecond)
+        {
+            float n = perSecond * Time.deltaTime * (Perf.Low ? .6f : 1); var e = b.extents; Vector3 lean = Vector3.up * 6 - vel * .5f;
+            for (; n > 0; n--)
+            {
+                if (n < 1 && Random.value > n) break; float s = Random.value < .5f ? -1 : 1, k = Random.value; Vector3 at;
+                if (k < .4f) at = new Vector3(s * e.x * .72f, b.min.y + e.y * 1.35f, Random.Range(-.5f, .3f) * e.z); else if (k < .6f) at = new Vector3(Random.Range(-.6f, .6f) * e.x, b.min.y + e.y * 1.15f, e.z * Random.Range(.5f, .95f)); else if (k < .8f) at = new Vector3(s * e.x * .9f, b.min.y + e.y * .5f, (Random.value < .5f ? -.62f : .62f) * e.z); else at = new Vector3(Random.Range(-1f, 1f) * e.x, b.min.y + .1f, Random.Range(-.9f, .9f) * e.z);
+                Flame(car.TransformPoint(new Vector3(b.center.x, 0, b.center.z) + at), Random.Range(.6f, 1.15f), Vector3.up * 1.6f + vel * .35f, .45f, false, lean);
+            }
+        }
 
-        public static void Clear() { if (I != null) { foreach (var p in I.GetComponentsInChildren<ParticleSystem>()) p.Clear(); I.meteors.Clear(); I.later.Clear(); I.burning.Clear(); I.punch = I.tired = 0; I.blast.weight = 0; foreach (var l in I.lights) l.enabled = false; } }
+        public static void Ring(Vector3 p, float size, Color c, float life = .5f) { Highlights.Note(Highlights.Fk.Ring, p, Vector3.zero, c, size, life); if (I != null) Emit(I.ring, p + Vector3.up * .25f, Vector3.zero, size, life, c); }
+        public static void Glow(Vector3 p, Color c, int n) { Highlights.Note(Highlights.Fk.Glow, p, Vector3.zero, c, n: n); if (I != null) for (int i = 0; i < n; i++) Emit(I.spark, p + Random.insideUnitSphere * 1.4f, Vector3.up * Random.Range(3, 8), .25f, Random.Range(.4f, .9f), c, false); }
+
+        public static void Clear() { if (I != null) { foreach (var p in I.GetComponentsInChildren<ParticleSystem>()) p.Clear(); I.meteors.Clear(); I.later.Clear(); I.burning.Clear(); I.punch = I.tired = 0; I.blast.weight = 0; foreach (var l in I.lights) l.enabled = false; foreach (var b in I.blazes) b.l.enabled = false; } }
     }
 
     /// <summary>Pooled 3D one-shots plus cross-faded music.</summary>
@@ -239,7 +315,12 @@ namespace CrashCrew
         public static void Shake(Vector3 p, float amt) { if (I != null) I.shake = Mathf.Min(1.6f, I.shake + amt * Mathf.Clamp01(1 - Vector3.Distance(p, I.transform.position) / 50)); }
         public static void Kick(float a) { if (I != null) I.shake = Mathf.Min(1.6f, I.shake + a); }
 
-        float Zoom() { return target.current == (int)WeaponId.Cannon ? 20 : target.current == (int)WeaponId.Railgun ? 27 : target.current == (int)WeaponId.Flamer ? 2 : target.current == (int)WeaponId.MissileRack ? 6 : 10; }
+        /// <summary>How much the gun seat zooms in, per gun.</summary>
+        public static float AimZoom(int w) { return w == (int)WeaponId.Cannon ? 20 : w == (int)WeaponId.Railgun ? 27 : w == (int)WeaponId.Flamer ? 2 : w == (int)WeaponId.MissileRack ? 6 : 10; }
+        float Zoom() { return AimZoom(target.current); }
+        /// <summary>How far the camera has moved into the gun seat, 0 to 1 (eased).</summary>
+        public float Seat { get { return Mathf.SmoothStep(0, 1, seat); } }
+        float aimFov = 50;
 
         public void Snap()
         {
@@ -286,7 +367,7 @@ namespace CrashCrew
             Vector3 pos = smoothPos + Vector3.up * (3.9f * size + .2f) - d * (Mathf.Lerp(8.2f, 9.4f, speed01) * size);
             Vector3 from = smoothPos + Vector3.up * 2.2f, to = pos - from;
             if (Physics.SphereCast(from, .45f, to.normalized, out var h, to.magnitude, Layers.World, QueryTriggerInteraction.Ignore)) pos = from + to.normalized * Mathf.Max(1.5f, h.distance);
-            var rot = Quaternion.LookRotation(focus - pos); bool cutNow = seat > .5f != target.manned; seat = target.manned ? 1 : 0;
+            var rot = Quaternion.LookRotation(focus - pos); seat = Mathf.MoveTowards(seat, target.manned && target.HasTurret ? 1 : 0, Time.unscaledDeltaTime / Mathf.Max(.01f, GameTuning.I.adsBlendTime)); /* eased both ways, and it can turn back mid-way */
             if (seat > 0 && target.HasTurret) { float e = Mathf.SmoothStep(0, 1, seat); pos = Vector3.Lerp(pos, target.Eye, e); rot = Quaternion.Slerp(rot, target.AimRotation * Quaternion.Euler(-target.kick, 0, 0), e); }
             heading = rot * Vector3.forward; var sm = SlowMo.Amount; if (sm > 0 && SlowMo.I.focus && seat < .5f && !SlowMo.I.dodge)
             {   // lean toward the car that earned it, without taking the road out of view
@@ -308,7 +389,7 @@ namespace CrashCrew
             shake = Mathf.MoveTowards(shake, 0, dt * 2.4f);
             float s = shake * shake * ShakeScale * (1 - seat * .55f) * (1 - mix * .8f); float t = Time.time * 27;
             transform.rotation *= Quaternion.Euler((Mathf.PerlinNoise(t, 1) - .5f) * 7 * s, (Mathf.PerlinNoise(t, 5) - .5f) * 7 * s, (Mathf.PerlinNoise(t, 9) - .5f) * 8 * s);
-            fov = Mathf.Lerp(fov, (target.manned ? 60 - Zoom() : Mathf.Lerp(62, 72, speed01)) + (target.car.Boosting ? target.manned ? 3 : 9 : 0), cutNow ? 1 : 1 - Mathf.Exp(-dt * (target.manned ? 9 : 4))); cam.fieldOfView = Mathf.Lerp(fov - SlowMo.Amount * (SlowMo.I && SlowMo.I.dodge ? 0 : 9), 50, mix);
+            fov = Mathf.Lerp(fov, Mathf.Lerp(62, 72, speed01) + (target.car.Boosting ? 9 : 0), 1 - Mathf.Exp(-dt * 4)); aimFov = Mathf.Lerp(aimFov, 60 - Zoom() + (target.car.Boosting ? 3 : 0), 1 - Mathf.Exp(-dt * 9)); float view = Mathf.Lerp(fov, aimFov, Seat); cam.fieldOfView = Mathf.Lerp(view - SlowMo.Amount * (SlowMo.I && SlowMo.I.dodge ? 0 : 9), 50, mix);
         }
     }
 }

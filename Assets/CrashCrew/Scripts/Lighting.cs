@@ -55,7 +55,7 @@ namespace CrashCrew
         {
             try
             {
-                var rt = new RenderTexture(128, 128, 16, RenderTextureFormat.ARGBHalf) { dimension = TextureDimension.Cube, useMipMap = true, autoGenerateMips = false, name = "Arena reflection" }; var go = new GameObject("Reflection camera"); go.transform.position = at; var cam = go.AddComponent<Camera>(); cam.farClipPlane = 1700; cam.nearClipPlane = .3f; cam.enabled = false; cam.allowMSAA = false;
+                var rt = new RenderTexture(Perf.Low ? 64 : 128, Perf.Low ? 64 : 128, 16, RenderTextureFormat.ARGBHalf) { dimension = TextureDimension.Cube, useMipMap = true, autoGenerateMips = false, name = "Arena reflection" }; var go = new GameObject("Reflection camera"); go.transform.position = at; var cam = go.AddComponent<Camera>(); cam.farClipPlane = 1700; cam.nearClipPlane = .3f; cam.enabled = false; cam.allowMSAA = false;
                 var d = cam.GetUniversalAdditionalCameraData(); d.renderPostProcessing = false; d.renderShadows = false; bool ok = cam.RenderToCubemap(rt); if (Application.isPlaying) Object.Destroy(go); else Object.DestroyImmediate(go); if (!ok) { rt.Release(); return; }
                 rt.GenerateMips(); if (shot) shot.Release(); shot = rt; RenderSettings.customReflectionTexture = rt;
             }
@@ -172,7 +172,7 @@ namespace CrashCrew
         }
         void Dodged(Vehicle o)
         {
-            var T = GameTuning.I; if (!SlowMo.Trigger(T.dodgeSlow, T.dodgeTime, o)) return; SlowMo.I.dodge = true; me.car.turbo = Mathf.Min(100, me.car.turbo + T.dodgeTurbo); if (me.mods.reflex > 1) me.Mend(10); HUD.Moment("CLOSE CALL", "+" + Mathf.RoundToInt(T.dodgeTurbo) + " TURBO", Kit.Blue); ChaseCamera.Kick(.3f);
+            var T = GameTuning.I; if (!SlowMo.Trigger(T.dodgeSlow, T.dodgeTime, o)) return; SlowMo.I.dodge = true; Highlights.Dodge(o); me.car.turbo = Mathf.Min(100, me.car.turbo + T.dodgeTurbo); if (me.mods.reflex > 1) me.Mend(10); HUD.Moment("CLOSE CALL", "+" + Mathf.RoundToInt(T.dodgeTurbo) + " TURBO", Kit.Blue); ChaseCamera.Kick(.3f);
         }
     }
 }

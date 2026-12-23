@@ -14,6 +14,28 @@ namespace CrashCrew
         {
             var s = a.Split(','); New(s[0] + "," + s[1]); var G = GameManager.I; G.run.act = int.Parse(s[2]); G.run.row = int.Parse(s[3]) - 1; for (int i = 5; i < s.Length; i++) G.run.ups.Add(s[i]); G.Enter(new MapNode { row = int.Parse(s[3]), col = 2, type = (NodeType)System.Enum.Parse(typeof(NodeType), s[4]) }); return G.enc.goal + " nav=" + G.arena.nav.Reachable;
         }
+        /// <summary>Films real play: a match in this arena, then an explosion ahead of you (row 1) and a turbo run (row 2), as the player sees them: DevBridge/film_(arena).jpg.</summary>
+        public static string Film(string a) { if (!Application.isPlaying) return "FILMED " + a + " not playing"; int last = PlayerPrefs.GetInt("lastCar", 0); var go = new GameObject("Film"); Object.DontDestroyOnLoad(go); go.AddComponent<Filmer>().StartCoroutine(Filmer.Go(int.Parse(a), last, go)); return "filming"; }
+        public class Filmer : MonoBehaviour
+        {
+            public static System.Collections.IEnumerator Go(int arena, int last, GameObject me)
+            {
+                var G = GameManager.I; Time.timeScale = 1; Match(G.car + "," + arena + ",4,0,0"); PlayerPrefs.SetInt("lastCar", last); float t0 = Time.realtimeSinceStartup; while (G.phase != GameManager.Phase.Fight && Time.realtimeSinceStartup - t0 < 20) yield return null;
+                foreach (var v in G.vehicles) if (v && !v.isPlayer) { Object.Destroy(v.GetComponent<AIDriver>()); v.fireMg = false; v.car.cmd = default; } var p = G.player; Object.Destroy(p.GetComponent<PlayerDriver>()); p.car.cmd = default; float open = 0; Quaternion face = p.transform.rotation; for (int k = 0; k < 24; k++) { var q = Quaternion.Euler(0, k * 15, 0); float d = Physics.SphereCast(p.Center + Vector3.up * 2, 1.6f, q * Vector3.forward, out var wall, 45, Layers.World, QueryTriggerInteraction.Ignore) ? wall.distance : 45; if (d > open) { open = d; face = q; } } p.car.Teleport(p.transform.position + Vector3.up * .3f, face); /* look where nothing is in the way */ yield return new WaitForSeconds(2);
+                const int W = 640, H = 360; var sheet = new Texture2D(W * 4, H * 3, TextureFormat.RGB24, false); var small = new RenderTexture(W, H, 0, RenderTextureFormat.ARGB32, RenderTextureReadWrite.Linear); float[] at = { .1f, .4f, .8f, 1.6f, 0, .4f, .8f, 1.2f, .3f, .7f, 1.2f, 1.8f }; string log = Screen.width + "x" + Screen.height + " low=" + Perf.Low + " quality=" + QualitySettings.names[QualitySettings.GetQualityLevel()];
+                foreach (int row in new[] { 0, 2, 1 })
+                {
+                    if (row == 0) { Face("15"); yield return new WaitForSeconds(.6f); Vehicle near = null; foreach (var v in G.vehicles) if (v && !v.isPlayer && v.Alive && (!near || Vector3.Distance(v.Center, p.Center) < Vector3.Distance(near.Center, p.Center))) near = v; near.Damage(99999, p, near.Center, "Test", false); } else if (row == 1) { yield return new WaitForSeconds(2); p.car.turbo = 100; } else { p.car.cmd = default; p.car.Body.linearVelocity = Vector3.zero; yield return new WaitForSeconds(1.5f); }
+                    float s = Time.time, worst = 0; for (int i = 0; i < 4; i++)
+                    {
+                        while (Time.time - s < at[row * 4 + i] + (row == 1 ? .5f : 0)) { if (row == 1) { p.car.turbo = 100; p.car.cmd = new DriveCommand { throttle = 1, turbo = true }; } if (row == 2) { var fo = Vector3.ProjectOnPlane(p.transform.forward, Vector3.up).normalized; var sd = Vector3.Cross(Vector3.up, fo); if (Random.value < Time.deltaTime * 23) { var c = Random.insideUnitCircle * 2.3f; FX.Flame(p.transform.position + fo * 7 + sd * -3 + new Vector3(c.x, .3f, c.y), Random.Range(1f, 2.1f), Vector3.up * 3, .5f); } if (Random.value < Time.deltaTime * 25) for (int k = 0; k < 2; k++) FX.Flame(p.Center + Vector3.up + fo * 1.5f, Random.Range(1.1f, 1.9f), (fo + sd * .35f + Random.insideUnitSphere * .09f) * 34, .52f); } worst = Mathf.Max(worst, Time.unscaledDeltaTime); yield return null; }
+                        yield return new WaitForEndOfFrame(); var shot = ScreenCapture.CaptureScreenshotAsTexture(); Graphics.Blit(shot, small); RenderTexture.active = small; sheet.ReadPixels(new Rect(0, 0, W, H), i * W, (2 - row) * H); RenderTexture.active = null; if (row == 0 && i == 1) File.WriteAllBytes("DevBridge/film_full_" + arena + ".jpg", shot.EncodeToJPG(92)); if (row == 2 && i == 2) File.WriteAllBytes("DevBridge/film_fire_" + arena + ".jpg", shot.EncodeToJPG(92)); if (row == 1 && i == 2) File.WriteAllBytes("DevBridge/film_boost_" + arena + ".jpg", shot.EncodeToJPG(92)); Object.Destroy(shot);
+                    }
+                    log += " | row " + row + " slowest frame " + (worst * 1000).ToString("0") + "ms v=" + p.car.ForwardSpeed.ToString("0");
+                }
+                sheet.Apply(); File.WriteAllBytes("DevBridge/film_" + arena + ".jpg", sheet.EncodeToJPG(90)); Debug.Log("FILMED " + arena + " " + log); Object.Destroy(me);
+            }
+        }
         /// <summary>Deathmatch: car,arena,cars,teams(0/1),skill.</summary>
         public static string Match(string a) { var s = a.Split(','); var G = GameManager.I; G.car = int.Parse(s[0]); G.paint = G.car; G.matchArena = int.Parse(s[1]); G.matchCars = int.Parse(s[2]); G.matchTeams = s[3] == "1"; G.matchSkill = int.Parse(s[4]); G.StartMatch(); return "nav=" + G.arena.nav.Reachable; }
         public static string Table() { var b = new StringBuilder(GameManager.I.phase + " t=" + GameManager.I.matchTime.ToString("0") + " place=" + GameManager.I.matchPlace + "\n"); foreach (var s in GameManager.I.roster) b.AppendLine(s.place + " " + s.name + " " + s.car + " team" + s.team + " kills=" + (s.v ? s.v.kills : s.kills) + " dmg=" + (s.v ? s.v.damageDealt : s.damage).ToString("0")); return b.ToString(); }
@@ -88,7 +110,10 @@ namespace CrashCrew
             var cam = ChaseCamera.I.cam; var rt = new RenderTexture(1600, 900, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB); var old = cam.targetTexture; cam.targetTexture = rt; var cs = new[] { HUD.I.canvas, Menu.I.canvas };
             foreach (var c in cs) { c.renderMode = RenderMode.ScreenSpaceCamera; c.worldCamera = cam; c.planeDistance = .3f; } Canvas.ForceUpdateCanvases(); cam.Render();
             var a = RenderTexture.active; RenderTexture.active = rt; var t = new Texture2D(1600, 900, TextureFormat.RGB24, false); t.ReadPixels(new Rect(0, 0, 1600, 900), 0, 0); t.Apply(); RenderTexture.active = a; cam.targetTexture = old; foreach (var c in cs) c.renderMode = RenderMode.ScreenSpaceOverlay;
-            File.WriteAllBytes(Path.Combine(Application.dataPath, "../DevBridge/" + file), t.EncodeToJPG(85)); Object.Destroy(t); rt.Release(); return file;
+#if !UNITY_WEBGL // a browser has no disk to write dev screenshots to
+            File.WriteAllBytes(Path.Combine(Application.dataPath, "../DevBridge/" + file), t.EncodeToJPG(85));
+#endif
+            Object.Destroy(t); rt.Release(); return file;
         }
     }
 }

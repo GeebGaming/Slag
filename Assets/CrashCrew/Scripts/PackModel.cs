@@ -35,12 +35,16 @@ namespace CrashCrew
         public List<float> radii = new List<float>();
         public List<Transform> plates = new List<Transform>();
         public Bounds bounds;
+        /// <summary>Mouth of each exhaust pipe on the chassis, and the way it blows.</summary>
+        public List<(Vector3 p, Vector3 dir)> pipes = new List<(Vector3, Vector3)>();
         public Material material;
         public Renderer[] renderers;
+        /// <summary>Only the boss mech has these: where each weapon fires from (its arm guns), instead of a roof turret.</summary>
+        public Dictionary<WeaponId, Transform> mounts;
     }
 
     /// <summary>Loads the meshes converted from CrashCrew.blend and assembles them.</summary>
-    public static class PackModel
+    public static partial class PackModel
     {
         class Part { public string name; public Vector3 pivot; public Mesh mesh; }
         static Dictionary<string, List<Part>> groups;
@@ -174,7 +178,11 @@ namespace CrashCrew
 
         public static VehicleRig BuildVehicle(VehicleDef def, Transform parent, Material mat, int kit = -1)
         {
-            Load(); if (kit >= 0) return BuildKit(def, parent, mat, kit);
+            Load(); if (def.name == MechBoss.Name) return MechBoss.Build(def, parent, mat); var rig = BuildCar(def, parent, mat, kit); Exhaust.Pipes(rig, def.name, IsCustom(def.name) ? -1 : kit); rig.renderers = rig.root.GetComponentsInChildren<Renderer>(); return rig;
+        }
+        static VehicleRig BuildCar(VehicleDef def, Transform parent, Material mat, int kit)
+        {
+            if (IsCustom(def.name)) return BuildCustom(def, parent, mat); if (kit >= 0) return BuildKit(def, parent, mat, kit);
             var rig = new VehicleRig { root = new GameObject("Model").transform, material = mat };
             rig.root.SetParent(parent, false);
             rig.body = new GameObject("Chassis").transform; rig.body.SetParent(rig.root, false);
@@ -221,6 +229,18 @@ namespace CrashCrew
         /// <summary>Paint fades outdoors. Pure toy colors are the quickest way to make light look fake.</summary>
         public static Color Weather(Color c, float sat = .74f) { Color.RGBToHSV(c, out float h, out float s, out float v); var q = Color.HSVToRGB(h, s * sat, Mathf.Min(v * .9f, .86f)); q.a = c.a; return q; }
 
+        public static Material Jet()
+        {
+            if (surf.TryGetValue("jet", out var m) && m != null) return m; m = new Material(Get<Shader>("Shaders/FxJet")) { name = "jet" }; surf["jet"] = m; return m;
+        }
+        public static Material Flame(float glow)
+        {
+            string k = "flame" + glow; if (surf.TryGetValue(k, out var m) && m != null) return m; m = new Material(Get<Shader>("Shaders/FxFlame")) { name = k }; m.SetFloat("_Glow", glow); surf[k] = m; return m;
+        }
+        public static Material Blast(float glow)
+        {
+            string k = "blast" + glow; if (surf.TryGetValue(k, out var m) && m != null) return m; m = new Material(Get<Shader>("Shaders/FxBlast")) { name = k }; m.SetFloat("_Glow", glow); surf[k] = m; return m;
+        }
         public static Material Puff(float glow)
         {
             string k = "puff" + glow; if (surf.TryGetValue(k, out var m) && m != null) return m; m = new Material(Get<Shader>("Shaders/FxPuff")) { name = k }; m.SetFloat("_Glow", glow); surf[k] = m; return m;

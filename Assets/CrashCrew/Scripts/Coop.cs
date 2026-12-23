@@ -121,7 +121,7 @@ namespace CrashCrew
                 p.cross += p.Move(dt); p.cross = new Vector2(Mathf.Clamp(p.cross.x, -size.x / 2 + 40, size.x / 2 - 40), Mathf.Clamp(p.cross.y, -size.y / 2 + 40, size.y / 2 - 40));
                 p.heat = Mathf.MoveTowards(p.heat, 0, dt * GameTuning.I.mgCool); if (p.hot && p.heat <= .35f) p.hot = false;
                 if (!live || !cam) continue; var aim = Aim(p, cam, size, out var lockOn);
-                if (p.seat == Seat.Roof) { v.target = lockOn; v.aimPoint = aim; if (p.Fire) v.FireSpecial(); int c = p.Cycle; if (c != 0) v.Cycle(c); }
+                if (p.seat == Seat.Roof) { v.target = lockOn; v.aimPoint = aim; v.Trigger(p.Fire); int c = p.Cycle; if (c != 0) v.Cycle(c); }
                 else Side(p.seat == Seat.Left ? 0 : 1, p, aim, lockOn, dt);
             }
             if (roof == null) v.aimPoint = null;

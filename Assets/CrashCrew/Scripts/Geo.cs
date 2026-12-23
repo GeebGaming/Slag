@@ -71,6 +71,18 @@ namespace CrashCrew
             puff = new Mesh { name = "Puff" }; puff.SetVertices(v); puff.SetNormals(nr); puff.SetTriangles(t, 0); puff.RecalculateBounds(); return puff;
         }
 
+        /// <summary>A bunch of cards, about one unit across: tongues standing up like a campfire for the flame shader, or the lumps of a fireball for the blast shader.</summary>
+        public static Mesh Flames(bool burst)
+        {
+            int n = burst ? 14 : 7; var v = new List<Vector3>(); var c = new List<Color>(); var uv = new List<Vector4>(); var mid = new List<Vector4>(); var tip = new List<Vector3>(); var t = new List<int>(); var rnd = new System.Random(5); float R(float a, float b) { return a + (b - a) * (float)rnd.NextDouble(); }
+            for (int i = 0; i < n; i++)
+            {
+                float a = i * 2.4f, up = burst ? R(-.3f, 1) : 1; var d = new Vector3(Mathf.Cos(a), up, Mathf.Sin(a)).normalized; var p = burst ? d * R(.05f, .42f) : new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a)) * .06f * i * .6f + Vector3.up * R(-.35f, -.1f); var q = burst ? d : new Vector3(Mathf.Cos(a) * .25f, 1, Mathf.Sin(a) * .25f).normalized; float r0 = R(0, 1), r1 = R(0, 1), size = burst ? R(.26f, .46f) : R(.45f, .8f); int o = v.Count;
+                for (int k = 0; k < 4; k++) { int x = k == 1 || k == 2 ? 1 : 0, y = k > 1 ? 1 : 0; v.Add(p); c.Add(Color.white); uv.Add(new Vector4(x, y, r0, r1)); mid.Add(new Vector4(p.x, p.y, p.z, size)); tip.Add(burst ? new Vector3(-20, .5f, .1f) : q * 1.2f); } t.AddRange(new[] { o, o + 1, o + 2, o, o + 2, o + 3 });
+            }
+            var m = new Mesh { name = "Flames" }; m.SetVertices(v); m.SetColors(c); m.SetUVs(0, uv); m.SetUVs(1, mid); m.SetUVs(2, tip); m.SetTriangles(t, 0); m.bounds = new Bounds(Vector3.zero, Vector3.one * 2.4f); return m;
+        }
+
         public static GameObject Obj(string name, Mesh mesh, Material mat, Transform parent, Vector3 pos, Quaternion rot)
         {
             var go = new GameObject(name); go.transform.SetParent(parent, false); go.transform.localPosition = pos; go.transform.localRotation = rot;

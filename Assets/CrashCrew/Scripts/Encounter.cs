@@ -4,7 +4,7 @@ using UnityEngine;
 
 namespace CrashCrew
 {
-    public enum Goal { WipeOut, HoldOut, Demolition, Boss, LastCar }
+    public enum Goal { WipeOut, HoldOut, Demolition, Boss, LastCar, Range }
 
     /// <summary>Runs one fight: objective, gang spawns and the finish.</summary>
     public class Encounter : MonoBehaviour
@@ -16,14 +16,14 @@ namespace CrashCrew
         public static Encounter Create(GameManager g, NodeType type)
         {
             var e = new GameObject("Encounter").AddComponent<Encounter>(); e.G = g; e.run = g.run; e.type = type; e.rnd = g.run.Rng(77); e.depth = g.run.Depth; e.bet = g.run.bet; g.run.bet = false; var T = GameTuning.I;
-            double x = e.rnd.NextDouble(); e.goal = type == NodeType.Boss ? Goal.Boss : type == NodeType.Elite || e.depth == 0 || x < .3 ? Goal.WipeOut : x < .54 ? Goal.LastCar : x < .78 ? Goal.HoldOut : Goal.Demolition; e.budget = (T.budgetBase + T.budgetPerRow * e.depth) * (e.bet ? 1.35f : 1) * (1 + .08f * e.run.heat); e.startBudget = e.budget; e.pool = e.budget * T.scrapPerCost * (e.bet ? 2 : 1);
-            e.elites = type == NodeType.Elite ? 1 + g.run.act / 2 : e.bet ? 1 : 0; e.timer = 45 + g.run.act * 8; if (e.goal == Goal.Demolition) e.PlaceDepots(); if (type == NodeType.Elite) e.budget *= .6f; return e;
+            double x = e.rnd.NextDouble(); TargetRange.Clear(); e.goal = type == NodeType.Range ? Goal.Range : type == NodeType.Boss ? Goal.Boss : type == NodeType.Elite || e.depth == 0 || x < .3 ? Goal.WipeOut : x < .54 ? Goal.LastCar : x < .78 ? Goal.HoldOut : Goal.Demolition; e.budget = (T.budgetBase + T.budgetPerRow * e.depth) * (e.bet ? 1.35f : 1) * (1 + .08f * e.run.heat); e.startBudget = e.budget; e.pool = e.budget * T.scrapPerCost * (e.bet ? 2 : 1);
+            e.elites = type == NodeType.Elite ? 1 + g.run.act / 2 : e.bet ? 1 : 0; e.timer = 45 + g.run.act * 8; if (e.goal == Goal.Demolition) e.PlaceDepots(); if (type == NodeType.Elite) e.budget *= .6f; if (e.goal == Goal.Range) { e.timer = T.rangeTime; TargetRange.Build(g.arena, e.rnd, T.rangeTargets); } return e;
         }
         public static Encounter CreateMatch(GameManager g) { var e = new GameObject("Encounter").AddComponent<Encounter>(); e.G = g; e.run = g.run; e.rnd = new System.Random(g.run.seed); e.goal = Goal.LastCar; e.derbyIn = true; return e; }
         bool derbyIn; string DerbyStatus { get { int n = G.match ? G.HostilesAlive : G.EnemiesAlive + pending; return n + (n == 1 ? " RIVAL LEFT" : " RIVALS LEFT"); } }
-        public string Title { get { return goal == Goal.LastCar ? (G.match && G.matchTeams ? "LAST TEAM ROLLING" : "LAST CAR ROLLING") : goal == Goal.Boss ? EnemyKind.BossName[run.act] : goal == Goal.WipeOut ? (type == NodeType.Elite ? "ELITE HUNT" : "WIPE THEM OUT") : goal == Goal.HoldOut ? "HOLD OUT" : "DEMOLITION"; } }
-        public string Brief { get { return goal == Goal.LastCar ? (G.match && G.matchTeams ? "Wreck the red team" : "Everyone fights everyone. Be the last one moving") : goal == Goal.Boss ? "Wreck the boss. Its glowing rear panel takes extra damage" : goal == Goal.WipeOut ? "Wreck the whole gang" : goal == Goal.HoldOut ? "Survive until the timer runs out" : "Destroy the fuel depots. The gang won't stop coming"; } }
-        public string Status { get { return goal == Goal.LastCar ? DerbyStatus : goal == Goal.Boss ? "WRECK THE BOSS" : goal == Goal.HoldOut ? "SURVIVE  " + Mathf.CeilToInt(Mathf.Max(0, timer)) : goal == Goal.Demolition ? depots.Count + (depots.Count == 1 ? " DEPOT LEFT" : " DEPOTS LEFT") : Left + (Left == 1 ? " RIVAL LEFT" : " RIVALS LEFT"); } }
+        public string Title { get { return goal == Goal.Range ? "TARGET RANGE" : goal == Goal.LastCar ? (G.match && G.matchTeams ? "LAST TEAM ROLLING" : "LAST CAR ROLLING") : goal == Goal.Boss ? EnemyKind.BossName[run.Boss] : goal == Goal.WipeOut ? (type == NodeType.Elite ? "ELITE HUNT" : "WIPE THEM OUT") : goal == Goal.HoldOut ? "HOLD OUT" : "DEMOLITION"; } }
+        public string Brief { get { return goal == Goal.Range ? "Smash every target before the clock runs out. Hit the ramps for the high ones" : goal == Goal.LastCar ? (G.match && G.matchTeams ? "Wreck the red team" : "Everyone fights everyone. Be the last one moving") : goal == Goal.Boss ? (run.finale ? "Magnus Vance is in the mech. Finish it. " : "Wreck the boss. ") + "Its glowing rear panel takes extra damage" : goal == Goal.WipeOut ? "Wreck the whole gang" : goal == Goal.HoldOut ? "Survive until the timer runs out" : "Destroy the fuel depots. The gang won't stop coming"; } }
+        public string Status { get { return goal == Goal.Range ? "TARGETS " + TargetRange.Hit + "/" + TargetRange.Total + "   " + Mathf.CeilToInt(Mathf.Max(0, timer)) : goal == Goal.LastCar ? DerbyStatus : goal == Goal.Boss ? (run.finale ? "WRECK THE MECH" : "WRECK THE BOSS") : goal == Goal.HoldOut ? "SURVIVE  " + Mathf.CeilToInt(Mathf.Max(0, timer)) : goal == Goal.Demolition ? depots.Count + (depots.Count == 1 ? " DEPOT LEFT" : " DEPOTS LEFT") : Left + (Left == 1 ? " RIVAL LEFT" : " RIVALS LEFT"); } }
         int Left { get { return G.EnemiesAlive + pending + elites + Mathf.CeilToInt(Mathf.Max(0, budget) / AvgCost); } }
         float AvgCost { get { float s = 0; int n = 0; foreach (var k in EnemyKind.All) if (k.minDepth <= depth) { s += k.cost; n++; } return s / n; } }
 
@@ -42,7 +42,8 @@ namespace CrashCrew
 
         void Update()
         {
-            if (!G.Fighting || done) return; float dt = Time.deltaTime; next -= dt; if (goal == Goal.HoldOut) timer -= dt;
+            if (!G.Fighting || done) return; float dt = Time.deltaTime; next -= dt;
+            if (goal == Goal.Range) { timer -= dt; if (TargetRange.Left <= 0 || timer <= 0) { done = true; G.Cleared(); } return; } if (goal == Goal.HoldOut) timer -= dt;
             bool over = goal == Goal.LastCar ? derbyIn && pending == 0 && G.HostilesAlive == 0 : goal == Goal.Boss ? boss == null && pending == 0 && bossSpawned || boss != null && !boss.Alive : goal == Goal.HoldOut ? timer <= 0 : goal == Goal.Demolition ? depots.Count == 0 : budget <= 0 && elites <= 0 && pending == 0 && G.EnemiesAlive == 0;
             if (over) { done = true; foreach (var v in G.vehicles.ToArray()) if (v && !v.isPlayer && v.Alive && v.team != 0) v.SelfDestruct(); G.Cleared(); return; }
             if (goal == Goal.Boss) { if (!bossSpawned) SpawnBoss(); return; }
@@ -65,9 +66,11 @@ namespace CrashCrew
         }
 
         /// <summary>Marks the landing spot, then drops the car in, so nothing ever appears on top of the player unannounced.</summary>
+        /// <summary>Admin panel: where the next dropped car lands, instead of a random spot.</summary>
+        public static Vector3? SpawnAt;
         public IEnumerator Drop(EnemyKind k, bool elite, int side = 1)
         {
-            pending++; var p = Spot(34, 85); yield return Beacon(p, elite ? new Color(1, .25f, .9f) : new Color(1, .35f, .2f), 1.1f); pending--; if (!G.Fighting || done) yield break; var T = GameTuning.I;
+            pending++; var p = SpawnAt ?? Spot(34, 85); SpawnAt = null; yield return Beacon(p, elite ? new Color(1, .25f, .9f) : new Color(1, .35f, .2f), 1.1f); pending--; if (!G.Fighting || done) yield break; var T = GameTuning.I;
             string affix = elite ? EnemyKind.Affix[rnd.Next(EnemyKind.Affix.Length)] : ""; var m = new Mods { damage = (T.enemyDamage + T.damagePerRow * depth) * (1 + T.damagePerHeat * run.heat) * k.dmg * (elite ? 1.3f : 1), speed = k.speed, recharge = .8f + depth * .02f }; m.damage *= Coop.EnemyDamage; float hp = Coop.EnemyArmor * k.hp * T.enemyArmor * (1 + T.armorPerRow * depth) * (1 + T.armorPerHeat * run.heat) * (elite ? 2.6f : 1);
             if (affix == "ARMORED") m.taken = .62f; else if (affix == "FRENZIED") { m.speed *= 1.18f; m.accel = 1.3f; m.recharge *= 2; } else if (affix == "BLAZING") { m.trail = 1; m.burn = .08f; m.turbo = 4; } else if (affix == "MENDING") m.regen = hp * .04f;
             var v = Make(T.vehicles[k.car], GameTuning.Paints[elite ? 6 : goal == Goal.LastCar ? side % 8 : k.paint], p, elite ? affix + " " + k.name.ToUpper() : k.name, m, hp, side); v.elite = elite; v.affix = affix; v.hasGun = k.gun || elite; v.worth = k.cost * (elite ? 3 : 1); if (k.weapon >= 0) v.Give(k.weapon, 1); else if (elite) v.Give(run.act > 0 && rnd.NextDouble() < .4 ? rnd.Next(GameTuning.Base, GameTuning.Guns) : (int)v.def.weapon, 1);
@@ -75,8 +78,11 @@ namespace CrashCrew
         }
         Vehicle Make(VehicleDef d, Color c, Vector3 p, string name, Mods m, float hp, int side = 1)
         {
-            var to = G.player.transform.position - p; to.y = 0; var v = Vehicle.Spawn(d, c, p + Vector3.up * 6, Quaternion.LookRotation(to.sqrMagnitude < 1 ? Vector3.forward : to), name, false, m, hp, side, PackModel.Kit[System.Array.IndexOf(GameTuning.I.vehicles, d)]); v.car.Body.linearVelocity = Vector3.down * 12; G.vehicles.Add(v); return v;
+            var to = G.player.transform.position - p; to.y = 0; var v = Vehicle.Spawn(d, c, p + Vector3.up * 6, Quaternion.LookRotation(to.sqrMagnitude < 1 ? Vector3.forward : to), name, false, m, hp, side, KitOf(d)); v.car.Body.linearVelocity = Vector3.down * 12; G.vehicles.Add(v); return v;
         }
+        static int KitOf(VehicleDef d) { int i = System.Array.IndexOf(GameTuning.I.vehicles, d); return i >= 0 && i < PackModel.Kit.Length ? PackModel.Kit[i] : -1; } // new cars and the mech have no Deadlock body
+        /// <summary>Admin panel: the next boss spawned is the mech, whatever the act.</summary>
+        public static bool ForceMech;
         IEnumerator Beacon(Vector3 p, Color c, float time)
         {
             var go = Geo.Obj("Beacon", Geo.Cylinder(1.6f, 30, 16), Assets.Beam(c), null, p + Vector3.up * 15, Quaternion.identity); AudioMan.Play("lock", p, .5f, .8f); for (float t = 0; t < time; t += .28f) { FX.Ring(p, 9, c, .4f); go.transform.localScale = new Vector3(1 - t / time * .7f, 1, 1 - t / time * .7f); yield return new WaitForSeconds(.28f); } Destroy(go); FX.Dust(p, 8, 2);
@@ -86,8 +92,9 @@ namespace CrashCrew
         bool bossSpawned; int phase; float ability = 5, swap = 4, pulse = 9;
         void SpawnBoss()
         {
-            bossSpawned = true; int a = run.act; var T = GameTuning.I; var m = new Mods { damage = (T.enemyDamage * 1.25f + T.damagePerRow * depth) * (1 + T.damagePerHeat * run.heat), recharge = 1.5f, speed = 1.12f, accel = 1.2f, ram = 1.4f, turbo = 2, mines = 20 }; m.damage *= Coop.EnemyDamage; float hp = Coop.EnemyArmor * EnemyKind.BossHp[a] * (1 + T.armorPerHeat * run.heat);
-            boss = Make(T.vehicles[EnemyKind.BossCar[a]], GameTuning.Paints[8], Spot(48, 95), EnemyKind.BossName[a], m, hp); boss.boss = true; boss.worth = 12 + a * 6; int[][] w = { new[] { 3, 1 }, new[] { 2, 0, 1 }, new[] { 5, 4, 3 } }; foreach (int i in w[a]) boss.Give(i, 1);
+            bossSpawned = true; int a = ForceMech ? EnemyKind.BossName.Length - 1 : run.Boss; ForceMech = false; var T = GameTuning.I; var m = new Mods { damage = (T.enemyDamage * 1.25f + T.damagePerRow * depth) * (1 + T.damagePerHeat * run.heat), recharge = 1.5f, speed = 1.12f, accel = 1.2f, ram = 1.4f, turbo = 2, mines = 20 }; m.damage *= Coop.EnemyDamage; float hp = Coop.EnemyArmor * EnemyKind.BossHp[a] * (1 + T.armorPerHeat * run.heat);
+            bool mech = a == EnemyKind.BossName.Length - 1; /* the last boss is Magnus in the mech */
+            boss = Make(mech ? MechBoss.Def : T.vehicles[EnemyKind.BossCar[a]], GameTuning.Paints[8], SpawnAt ?? Spot(48, 95), EnemyKind.BossName[a], m, hp); if (mech) boss.gameObject.AddComponent<MechWalker>().Setup(boss); boss.boss = true; boss.worth = 12 + a * 6; int[][] w = { new[] { 3, 1 }, new[] { 2, 0, 1 }, new[] { 5, 4, 3 }, new[] { 5, 4, 3 } }; foreach (int i in w[a]) boss.Give(i, 1);
             var ai = boss.gameObject.AddComponent<AIDriver>(); ai.Init(boss, new EnemyKind { name = "Boss", near = 15, gun = true }); ai.fireDelay = 1.8f - a * .25f; StartCoroutine(Brain());
             var rb = boss.rig.bounds; Geo.Obj("Weak point", Geo.Box(new Vector3(rb.size.x * .6f, .6f, .22f)), Assets.Surface("", new Color(1, .12f, .06f), .2f, 0, 5), boss.transform, new Vector3(0, rb.center.y, rb.min.z - .1f), Quaternion.identity);
         }
@@ -96,7 +103,7 @@ namespace CrashCrew
             while (boss && boss.Alive && !done)
             {
                 yield return null; if (!G.Fighting) continue; float f = boss.health / boss.maxHealth; ability -= Time.deltaTime; swap -= Time.deltaTime; pulse -= Time.deltaTime; if (pulse <= 0) { pulse = f < .4f ? 7 : 11; StartCoroutine(Shockwave()); } if (swap <= 0) { swap = 4; boss.Cycle(1); }
-                if (phase < 3 && f < .75f - phase * .25f) { phase++; HUD.Toast(EnemyKind.BossName[run.act] + " CALLS FOR BACKUP", new Color(1, .3f, .2f)); for (int i = 0; i < 2 + (run.act + phase) / 3; i++) StartCoroutine(Drop(Pick(), false)); }
+                if (phase < 3 && f < .75f - phase * .25f) { phase++; HUD.Toast(boss.driver + " CALLS FOR BACKUP", new Color(1, .3f, .2f)); for (int i = 0; i < 2 + (run.act + phase) / 3; i++) StartCoroutine(Drop(Pick(), false)); }
                 if (ability <= 0 && G.EnemiesAlive > 0) { ability = Mathf.Lerp(6f, 9f, f); int n = 4 + run.act * 2 + phase; for (int i = 0; i < n && G.player.Alive; i++) { var pl = G.player; var off = i == 0 ? Vector2.zero : Random.insideUnitCircle * 15; StartCoroutine(Strike(pl.transform.position + pl.car.Body.linearVelocity * .85f + new Vector3(off.x, 0, off.y), 5.5f, 55 * boss.mods.damage)); yield return new WaitForSeconds(.16f); } }
             }
         }

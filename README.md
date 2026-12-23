@@ -27,7 +27,7 @@ To make a standalone game, use **Crash Crew > Build Windows player** in the menu
 
 ## How a run works
 
-Three acts, each a branching map of seven stops ending in a boss. You have one life, and damage carries over.
+Three acts, each a branching map of seven stops ending in a boss. Wreck all three and Magnus Vance comes for you himself in a mech, THE MELTER: a short scene, then the last fight. You have one life, and damage carries over.
 Roof weapons only fire from the first-person gun view. You can keep driving while you aim.
 Chrome, earned at the end of every run, unlocks cars. Winning unlocks higher Heat.
 

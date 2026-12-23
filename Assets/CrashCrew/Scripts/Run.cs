@@ -11,7 +11,8 @@ namespace CrashCrew
     {
         public float armor = 1, damage = 1, mg = 1, special = 1, speed = 1, accel = 1, ram = 1, turbo = 1, recharge = 1, taken = 1, healOnKill, regen;
         public float crit, critMult = 2, burn, shock, chill, blast, ramHeal, ramBlast, trail, magnet = 1, scrap = 1, slam, thorns, barrier, leech, freeShot, reflex = 1, tire = 1, boostGuard = 1, rage, mineDamage = 1, luck;
-        public int flail, xray, scope, mirror, mines, extraShots, drones, charges, mineCluster;
+        public int flail, xray, scope, mirror, mines, extraShots, drones, charges, mineCluster, predator;
+        public float sparkDmg, miniReload, airDmg, stuntHeal, highGround, driftGuard;
         /// <summary>A Targeting or X-ray Scope: the roof gun gets the targeting screen and lock-on.</summary>
         public bool Scoped { get { return scope > 0 || xray > 0; } }
     }
@@ -35,7 +36,14 @@ namespace CrashCrew
             U(C, "mirror", "REARVIEW CAM", "Live rear view on your screen, with a warning before anyone rams you", m => m.mirror += 1, 1),
             U(R, "tscope", "TARGETING SCOPE", "Your roof gun gets a green targeting screen that locks homing weapons onto rivals in sight", m => m.scope += 1, 1),
             U(R, "xray", "X-RAY SCOPE", "Your roof gun gets a blue night-vision scope that locks on and sees rival cars through walls", m => m.xray += 1, 1),
-            U(R, "flail", "WRECKING FLAIL", "Tow a spiked ball on a chain. Whip it into rivals: the faster it swings, the harder it hits", m => m.flail += 1, 2),
+            U(R, "flail", "WRECKING FLAIL", "Tow a spiked ball on a chain. Whip it into rivals: the faster it swings, the harder it hits. A second copy tows a second ball", m => m.flail += 1, 2),
+            U(R, "sparks", "SPARK GRINDER", "Drift sparks grind rivals near your back wheels; orange and red sparks set them alight", m => m.sparkDmg += 7, 2),
+            U(R, "loader", "BOOST LOADER", "Every mini-turbo reloads part of a charge in the gun you have out (more for orange and red)", m => m.miniReload += .15f, 2),
+            U(C, "hang", "HANG TIME", "+35% damage while your wheels are off the ground", m => m.airDmg += .35f, 2),
+            U(C, "stunt", "STUNT CREDIT", "Landing a flip trick repairs 8 armor and adds 20 turbo", m => m.stuntHeal += 8, 2),
+            U(C, "high", "HIGH GROUND", "+25% damage to rivals at least 2.5 m below you", m => m.highGround += .25f, 2),
+            U(C, "drifts", "DRIFT GUARD", "Take 30% less damage while drifting", m => m.driftGuard = Mathf.Min(.6f, m.driftGuard + .3f), 2),
+            U(R, "predator", "PREDATOR MISSILE", "Once per fight, press G (D-pad down) to fly a missile down from high above: steer it onto rivals, boost to dive. Your car coasts with nobody at the wheel meanwhile", m => m.predator += 1, 1),
             U(R, "runflat", "RUN-FLATS", "Tires take 80% more punishment, and bare rims slow you less", m => m.tire += .8f, 2),
             U(R, "reflex", "QUICK REFLEXES", "Slow motion lasts 50% longer, and close calls repair 10 armor", m => m.reflex += .5f, 2),
             U(E, "drone", "GUN DRONE", "A drone orbits your car and shoots rivals", m => m.drones += 1), U(E, "echo", "ECHO CHAMBER", "30% chance a weapon fires without using a charge", m => m.freeShot += .3f, 2), U(E, "leech", "OIL LEECH", "Repair 3% of all damage you deal", m => m.leech += .03f, 2), U(E, "rage", "REDLINE", "Deal up to 80% more damage as armor drops", m => m.rage += .8f, 2),
@@ -45,7 +53,7 @@ namespace CrashCrew
         public static Color Tint(Rarity r) { return District.Rgb(r == Rarity.Common ? 0xABC3D6 : r == Rarity.Rare ? 0x50B5FF : 0xFFAE39); }
     }
 
-    public enum NodeType { Fight, Elite, Event, Shop, Repair, Crate, Boss }
+    public enum NodeType { Fight, Elite, Event, Shop, Repair, Crate, Boss, Range }
     public class MapNode { public int row, col; public NodeType type; public List<int> next = new List<int>(); }
 
     /// <summary>A reward card: either an upgrade, or a weapon to add or level up.</summary>
@@ -63,16 +71,22 @@ namespace CrashCrew
     public class RunState
     {
         public const int Acts = 3, Rows = 7, Cols = 5, MaxWeapons = 3;
-        public int coop, seed, car, paint, heat, act, row = -1, col = 2, scrap, kills, fights, rerolls; public float hp = 1, time; public bool daily, bet, vale, valeSeen; public List<string> ups = new List<string>(); public int[] weapons = new int[GameTuning.Guns]; public List<int> path = new List<int>(); public List<int> seen = new List<int>();
+        public int coop, seed, car, paint, heat, act, row = -1, col = 2, scrap, kills, fights, rerolls; public float hp = 1, time; public bool daily, bet, vale, valeSeen, finale; public List<string> ups = new List<string>(); public int[] weapons = new int[GameTuning.Guns]; public List<int> path = new List<int>(); public List<int> seen = new List<int>();
 
+        /// <summary>Which boss is next: one per act, then the mech once all three are wrecked (finale).</summary>
+        public int Boss { get { return finale ? Acts : act; } }
         public int Depth { get { return act * Rows + Mathf.Max(0, row); } }
         public int Count(string id) { int n = 0; foreach (var u in ups) if (u == id) n++; return n; }
         public int WeaponCount { get { int n = 0; foreach (int l in weapons) if (l > 0) n++; return n; } }
         public Mods Build() { var m = new Mods(); foreach (var u in ups) Upgrade.Get(u).apply(m); m.speed = Mathf.Max(.6f, m.speed); return m; }
         public float MaxHealth { get { return (coop > 0 ? Coop.VanDef.armor : GameTuning.I.vehicles[car].armor) * GameTuning.I.armorScale * Build().armor; } }
-        public System.Random Rng(int salt) { unchecked { int h = seed; h = h * 486187739 + act; h = h * 486187739 + row * 7 + col; h = h * 486187739 + salt; h ^= h >> 13; h *= 1540483477; h ^= h >> 15; return new System.Random(h); } }
+        public System.Random Rng(int salt) { unchecked { int h = seed; h = h * 486187739 + act; h = h * 486187739 + row * 7 + col; h = h * 486187739 + salt + (finale ? 7777 : 0); h ^= h >> 13; h *= 1540483477; h ^= h >> 15; return new System.Random(h); } }
 
         /// <summary>Armor is stored as a fraction, so adding maximum armor also adds that much current armor.</summary>
+        /// <summary>One random upgrade at the given rarity luck, never one already at its max copies. Null if nothing is left to give.</summary>
+        public Offer Prize(float luck, int salt = 4343) { foreach (var o in Offers(6, salt, luck)) if (o.up != null) return o;
+            // the roll found nothing at the rarity it wanted (late in a big run): any upgrade that still has room, best rarity first
+            var left = new List<Upgrade>(); foreach (var u in Upgrade.All) if (Count(u.id) < u.max) left.Add(u); if (left.Count == 0) return null; var best = left[0].rarity; foreach (var u in left) if (u.rarity > best) best = u.rarity; left.RemoveAll(u => u.rarity != best); return new Offer { up = left[Rng(salt + 1).Next(left.Count)] }; }
         public void Take(Offer o) { if (o.up != null) ups.Add(o.up.id); else weapons[o.weapon]++; }
         public void Heal(float f) { hp = Mathf.Clamp(hp + f, .05f, 1); for (float k = f; k > .05f; k -= .12f) panels &= panels - 1; }
         /// <summary>Damage carried between fights, one bit per tire or body panel.</summary>
@@ -122,6 +136,8 @@ namespace CrashCrew
                     else t = x < .44 ? NodeType.Fight : x < .6 ? (y >= 2 && !Below(g, y, c, NodeType.Elite) ? NodeType.Elite : NodeType.Fight) : x < .82 ? NodeType.Event : x < .92 ? NodeType.Shop : NodeType.Crate; g[y, c].type = t;
                 }
             }
+            // at most one target range per act, swapped in for an ordinary fight in the middle rows
+            var rr = Rng(4242); if (rr.NextDouble() < GameTuning.I.rangeChance) { var fights = new List<MapNode>(); for (int y = 1; y < Rows - 2; y++) for (int c = 0; c < Cols; c++) if (g[y, c] != null && g[y, c].type == NodeType.Fight) fights.Add(g[y, c]); if (fights.Count > 0) fights[rr.Next(fights.Count)].type = NodeType.Range; }
             return g;
         }
 
@@ -174,11 +190,13 @@ namespace CrashCrew
             new EnemyKind { name = "Harpooner", car = 3, hp = 130, cost = 2.4f, paint = 2, harpoon = true, minDepth = 3, near = 22, speed = .95f },
             new EnemyKind { name = "Lobber", car = 3, hp = 150, cost = 2.8f, paint = 8, weapon = 3, minDepth = 5, near = 34 },
             new EnemyKind { name = "Cannoneer", car = 2, hp = 170, cost = 3.2f, paint = 8, weapon = 2, minDepth = 8, near = 32 },
+            new EnemyKind { name = "Dune Rat", car = 6, hp = 50, cost = 1.1f, paint = 8, gun = true, minDepth = 1, speed = 1.08f, near = 12 },
+            new EnemyKind { name = "Bulldozer", car = 8, hp = 210, cost = 3f, paint = 8, minDepth = 6, speed = .9f },
             new EnemyKind { name = "Chopper", car = 0, hp = 125, cost = 2.8f, paint = 8, heli = 1, minDepth = RunState.Rows, near = 25 },
             new EnemyKind { name = "Missile Chopper", car = 0, hp = 165, cost = 3.8f, paint = 8, heli = 2, minDepth = RunState.Rows * 2, near = 38 },
             new EnemyKind { name = "Hunter", car = 5, hp = 230, cost = 4, paint = 5, weapon = 5, gun = true, minDepth = 11, near = 28 },
         };
         public static readonly string[] Affix = { "ARMORED", "FRENZIED", "BLAZING", "MENDING" };
-        public static readonly string[] BossName = { "THE FOREMAN", "THE HARBORMASTER", "THE LANDLORD" }; public static readonly int[] BossCar = { 3, 2, 5 }; public static readonly float[] BossHp = { 900, 1500, 2300 };
+        public static readonly string[] BossName = { "THE FOREMAN", "THE HARBORMASTER", "THE LANDLORD", "THE MELTER" }; public static readonly int[] BossCar = { 3, 2, 5, 5 }; public static readonly float[] BossHp = { 900, 1500, 2100, 2800 };
     }
 }

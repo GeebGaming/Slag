@@ -8,7 +8,7 @@ namespace CrashCrew
     {
         public static readonly string[] Names = { "SALVAGE YARD", "PIER 13", "DOWNTOWN", "DEADLOCK CITY", "THE GREEN VALE" };
         public static Color DustColor = new Color(.7f, .58f, .45f);
-        public NavGrid nav; public float half; public int id; public Vector3 stage;
+        public NavGrid nav; public float half; public int id, seed; public Vector3 stage;
         System.Random rnd;
         static readonly int[] Cans = { 0xD9492F, 0x3A6EA5, 0xE59339, 0x3FA796, 0xC9C6B4, 0x52627B };
         Material concrete, asphalt, ground, metal, hazard, dark, steel; public District art; public LightRig rig;
@@ -25,7 +25,7 @@ namespace CrashCrew
 
         void Mats()
         {
-            var rigs = LightRig.All[id]; rig = rigs[generated ? rnd.Next(rigs.Length) : 0]; art = new District(new System.Random(rnd.Next())) { glow = rig.glow }; int[] slab = { 0x9A958A, 0x64758A, 0x7C7F8C, 0x6E6A86, 0x9A9C90 }, road = { 0x857D70, 0x2C3744, 0x383E4B, 0x2B3040, Moss };
+            var rigs = LightRig.All[id]; int ri = generated ? rnd.Next(rigs.Length) : 0; if (Cheats.Rig >= 0) ri = Cheats.Rig % rigs.Length; rig = rigs[ri]; art = new District(new System.Random(rnd.Next())) { glow = rig.glow }; int[] slab = { 0x9A958A, 0x64758A, 0x7C7F8C, 0x6E6A86, 0x9A9C90 }, road = { 0x857D70, 0x2C3744, 0x383E4B, 0x2B3040, Moss };
             concrete = Assets.Flat(slab[id]); asphalt = Assets.Flat(road[id]); art.wet = rig.wet ? road[id] : -1; ground = Assets.Flat(road[id]); metal = Assets.Flat(id == 0 ? 0x5E6F84 : 0x4A5B70); hazard = Assets.Flat(0xF9AE39); dark = Assets.Flat(0x232D3A); steel = Assets.Flat(0xE59338);
         }
         static int Tint(Material m) { return District.Hex(m.GetColor("_BaseColor")); }
@@ -58,14 +58,14 @@ namespace CrashCrew
         void Barrel(float x, float z, float y = 0)
         {
             var go = C(x, y, z, .55f, 1.4f, Assets.Flat(0xE0432C), -1, true, 10); go.name = "Barrel"; for (int i = 0; i < 3; i++) Geo.Obj("Band", Geo.Cylinder(i == 1 ? .57f : .6f, i == 1 ? .34f : .1f, 10), Assets.Flat(i == 1 ? District.Amber : 0x8E2418), go.transform, Vector3.up * (i - 1) * .5f, Quaternion.identity); Geo.Obj("Cap", Geo.Cylinder(.14f, .1f, 8), Assets.Flat(District.Steel), go.transform, new Vector3(.25f, .74f, 0), Quaternion.identity);
-            var d = go.AddComponent<Destructible>(); d.explosive = true; d.hp = 8;
+            var d = go.AddComponent<Destructible>(); d.explosive = true; d.hp = 8; Loose(go, 60, PropKind.Can);
         }
         void Barrels(float x, float z, int n, float y = 0) { for (int i = 0; i < n; i++) { float a = i * 2.2f; Barrel(x + Mathf.Cos(a) * (i == 0 ? 0 : 1.25f), z + Mathf.Sin(a) * (i == 0 ? 0 : 1.25f), y); } }
         void Crate(float x, float z, float y = 0, float s = 1.7f)
         {
             var go = Geo.Obj("Crate", Geo.Box(Vector3.one * (s - .16f)), Assets.Flat(0xC79A5E), transform, new Vector3(x, y + s / 2, z), Quaternion.Euler(0, rnd.Next(90), 0)); go.AddComponent<BoxCollider>().size = Vector3.one * s; var rim = Assets.Flat(0x8A6238);
             for (int a = -1; a <= 1; a += 2) for (int b = -1; b <= 1; b += 2) { float e = s / 2 - .12f; Geo.Obj("Rim", Geo.Box(new Vector3(s, .24f, .24f)), rim, go.transform, new Vector3(0, a * e, b * e), Quaternion.identity); Geo.Obj("Rim", Geo.Box(new Vector3(.24f, .24f, s)), rim, go.transform, new Vector3(b * e, a * e, 0), Quaternion.identity); Geo.Obj("Rim", Geo.Box(new Vector3(.24f, s, .24f)), rim, go.transform, new Vector3(a * e, 0, b * e), Quaternion.identity); }
-            go.AddComponent<Destructible>().hp = 3;
+            go.AddComponent<Destructible>().hp = 3; Loose(go, 25 * s * s, PropKind.Box);
         }
         void Junk(int car, float x, float y, float z, Vector3 euler)
         {
@@ -227,10 +227,10 @@ namespace CrashCrew
         /// <summary>Deals modules onto a 5x5 board. Half the layouts are mirrored, which makes them read as designed.</summary>
         public static Arena Generate(int biome, int seed)
         {
-            var a = new GameObject("Arena " + Names[biome] + " #" + seed).AddComponent<Arena>(); a.id = biome; a.generated = true; a.rnd = new System.Random(seed); a.half = GameTuning.I.arenaHalf + a.rnd.Next(3) * 4; a.Mats();
+            var a = new GameObject("Arena " + Names[biome] + " #" + seed).AddComponent<Arena>(); a.id = biome; a.seed = seed; a.generated = true; a.rnd = new System.Random(seed); a.half = GameTuning.I.arenaHalf + a.rnd.Next(3) * 4; a.Mats();
             if (biome == 0) a.SalvageEnv(); else if (biome == 1) a.PierEnv(); else if (biome == 4) { a.Vale(); return a.Done(); } else a.DowntownEnv(); a.Deal(); return a.Done();
         }
-        public Vector3 playerStart; bool generated;
+        public Vector3 playerStart; [System.NonSerialized] public bool generated;
 
         void Dress(float s)
         {
@@ -243,16 +243,16 @@ namespace CrashCrew
         void Deal()
         {
             board = half < 130 ? 5 : half < 190 ? 7 : 9; int M = board / 2, L = board - 1; float s = (half - 16) / M, ringR = (half - 16) * .675f; var used = new bool[board, board]; int sym = rnd.Next(4); int sz = rnd.Next(2) * L; int sc = 1 + rnd.Next(board - 2); used[sc, sz] = true; playerStart = new Vector3((sc - M) * s, 0, (sz - M) * s);
-            Dress(s); Module(Centre(), 0, 0, rnd.Next(4) * 90); used[M, M] = true; int last = -1;
+            GroundSetup(); Pad(playerStart.x, playerStart.z, 14, 10); Dress(s); Module(Centre(), 0, 0, rnd.Next(4) * 90); used[M, M] = true; int last = -1;
             for (int x = 0; x < board; x++) for (int z = 0; z < board; z++)
                 {
-                    if (used[x, z]) continue; int m = -1; if (rnd.NextDouble() >= GameTuning.I.openGround) { do m = Pick(); while (m == last); last = m; } int yaw = rnd.Next(4) * 90; used[x, z] = true; Module(m, (x - M) * s, (z - M) * s, yaw);
+                    if (used[x, z]) continue; int m = -1; if (rnd.NextDouble() >= GameTuning.I.openGround) { do m = Pick(); while (m == last); last = m; m = MaybePiece(m); } int yaw = rnd.Next(4) * 90; used[x, z] = true; Module(m, (x - M) * s, (z - M) * s, yaw);
                     int mx = sym == 0 ? L - x : sym == 1 ? x : L - x, mz = sym == 0 ? z : L - z; if (sym == 3 || used[mx, mz]) continue; used[mx, mz] = true; Module(m, (mx - M) * s, (mz - M) * s, sym == 2 ? yaw + 180 : sym == 0 ? (yaw % 180 == 90 ? yaw + 180 : yaw) : (yaw % 180 == 0 ? yaw + 180 : yaw));
                 }
             for (int i = 0; i < 4; i++) if (rnd.Next(3) == 0) { var p = Quaternion.Euler(0, i * 90, 0) * new Vector3((rnd.Next(3) - 1) * 28, 0, half - 5); R(p.x, 0, p.z, 20, 4, 10, i * 90, id == 0 ? ground : concrete); }
-            int posts = board > 5 ? 9 : 6; if (rig.lamps > .6f) for (int i = 0; i < posts; i++) { float ang = i / (float)posts * 6.283f + .4f; Lamp(Mathf.Cos(ang) * ringR, Mathf.Sin(ang) * ringR, i % 2 == 0 ? new Color(1, .78f, .48f) : id == 1 ? new Color(.45f, .85f, 1) : new Color(1, .5f, .65f), 14, 1900, 52); }
+            int posts = board > 5 ? 9 : 6; if (rig.lamps > .6f) for (int i = 0; i < posts; i++) { float ang = i / (float)posts * 6.283f + .4f; if (Hilly && OnTier(Mathf.Cos(ang) * ringR, Mathf.Sin(ang) * ringR, 4)) continue; Pad(Mathf.Cos(ang) * ringR, Mathf.Sin(ang) * ringR, 2.5f, 7, 0); Lamp(Mathf.Cos(ang) * ringR, Mathf.Sin(ang) * ringR, i % 2 == 0 ? new Color(1, .78f, .48f) : id == 1 ? new Color(.45f, .85f, 1) : new Color(1, .5f, .65f), 14, 1900, 52); }
             var spots = new List<Vector3>(); for (int i = 0; i < 400 && spots.Count < Mathf.Clamp(Mathf.RoundToInt(6 * (half / 110) * (half / 110)), 6, 12); i++) { var p = new Vector3((float)(rnd.NextDouble() * 2 - 1) * (half - 14), 0, (float)(rnd.NextDouble() * 2 - 1) * (half - 14)); bool ok = (p - playerStart).magnitude > 30; foreach (var q in spots) if ((q - p).magnitude < 58) ok = false; if (ok) spots.Add(p); }
-            for (int i = 0; i < spots.Count; i++) P(i == 0 || i == 5 || i == 10 ? PickupKind.Health : i == 1 ? PickupKind.Turbo : i == 2 ? PickupKind.Mines : PickupKind.Weapon, spots[i].x, spots[i].z, (WeaponId)rnd.Next(6));
+            for (int i = 0; i < spots.Count; i++) P(i == 0 || i == 5 || i == 10 ? PickupKind.Health : i == 1 ? PickupKind.Turbo : i == 2 ? PickupKind.Mines : PickupKind.Weapon, spots[i].x, spots[i].z, (WeaponId)rnd.Next(6)); Scatter(); BuildGround();
         }
         int Centre() { int[][] c = { new[] { 3, 3, 8, 1 }, new[] { 3, 9, 1, 8 }, new[] { 10, 3, 7, 10 } }; return c[id][rnd.Next(4)]; }
         int Pick()
@@ -262,10 +262,13 @@ namespace CrashCrew
 
         void Module(int m, float x, float z, float yaw)
         {
-            if (m < 0) return; var q = Quaternion.Euler(0, yaw, 0); Vector3 W(float lx, float lz) { return new Vector3(x, 0, z) + q * new Vector3(lx, 0, lz); }
-            void Box(float lx, float y, float lz, float w, float h, float l, Material mat) { var p = W(lx, lz); B(p.x, y, p.z, w, h, l, mat, yaw); } void Ramp(float lx, float y, float lz, float w, float h, float l, float ry) { var p = W(lx, lz); R(p.x, y, p.z, w, h, l, yaw + ry, metal); }
-            void Cn(float lx, float y, float lz, float ry) { var p = W(lx, lz); Can(p.x, y, p.z, yaw + ry); } void Br(float lx, float lz, int n, float y = 0) { var p = W(lx, lz); Barrels(p.x, p.z, Mathf.Max(1, n - 1), y); } void Cr(float lx, float lz) { var p = W(lx, lz); Crate(p.x, p.z); }
-            void Jk(float lx, float y, float lz, Vector3 e) { var p = W(lx, lz); Junk(rnd.Next(6), p.x, y, p.z, e + Vector3.up * yaw); }
+            if (m < 0) return; if (Hilly && (x != 0 || z != 0) && OnTier(x, z, 16)) return; // decks and ramps take this spot
+            if (m >= 100) { PlacePiece(m - 100, x, z, yaw); return; }
+            float by = m >= 10 ? Pad(x, z, 11, 10, 0) : Pad(x, z, 15, 12); // modules sit on a flattened plateau; city blocks stay at floor level
+            var q = Quaternion.Euler(0, yaw, 0); Vector3 W(float lx, float lz) { return new Vector3(x, 0, z) + q * new Vector3(lx, 0, lz); }
+            void Box(float lx, float y, float lz, float w, float h, float l, Material mat) { var p = W(lx, lz); B(p.x, y + by, p.z, w, h, l, mat, yaw); } void Ramp(float lx, float y, float lz, float w, float h, float l, float ry) { var p = W(lx, lz); R(p.x, y + by, p.z, w, h, l, yaw + ry, metal); }
+            void Cn(float lx, float y, float lz, float ry) { var p = W(lx, lz); Can(p.x, y + by, p.z, yaw + ry); } void Br(float lx, float lz, int n, float y = 0) { var p = W(lx, lz); Barrels(p.x, p.z, Mathf.Max(1, n - 1), y + by); } void Cr(float lx, float lz) { var p = W(lx, lz); Crate(p.x, p.z, by); }
+            void Jk(float lx, float y, float lz, Vector3 e) { var p = W(lx, lz); Junk(rnd.Next(6), p.x, y + by, p.z, e + Vector3.up * yaw); }
             switch (m)
             {
                 case 0: Br(rnd.Next(7) - 3, rnd.Next(7) - 3, 3); Cr(-5, 5); Cr(-3, 5); break;

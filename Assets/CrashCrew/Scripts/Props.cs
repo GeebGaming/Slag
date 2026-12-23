@@ -51,6 +51,16 @@ namespace CrashCrew
             int n = Physics.OverlapSphereNonAlloc(p, radius, cols, 1 << Layers.Prop, QueryTriggerInteraction.Ignore); for (int i = 0; i < n; i++) { var pr = cols[i].GetComponent<Prop>(); if (!pr || Time.time < pr.quiet) continue; pr.quiet = Time.time + .1f; var d = pr.body.worldCenterOfMass - p; float k = 1 - Mathf.Clamp01(d.magnitude / radius) * .7f; pr.Launch(pr.body.linearVelocity + (d.normalized + Vector3.up * .8f) * (6 + force) * k * 1.4f, 20 * k); }
         }
         /// <summary>Bullets shove props without being stopped by them.</summary>
+        /// <summary>Turns a built crate or barrel into a loose physics prop: cars, blasts, bullets and the flail knock it around.
+        /// It sits on the prop layer, so wheels never ride up on it and it can't wedge under a car.</summary>
+        public static Prop Loosen(GameObject go, float mass, PropKind kind)
+        {
+            if (!rubber) rubber = new PhysicsMaterial("rubber") { bounciness = .35f, dynamicFriction = .5f, staticFriction = .55f };
+            foreach (var t in go.GetComponentsInChildren<Transform>()) t.gameObject.layer = Layers.Prop; foreach (var c in go.GetComponentsInChildren<Collider>()) c.sharedMaterial = rubber;
+            var pr = go.AddComponent<Prop>(); pr.kind = kind; var rb = pr.body = go.AddComponent<Rigidbody>(); rb.mass = mass; rb.maxAngularVelocity = 30; rb.angularDamping = .4f; rb.linearDamping = .08f; rb.collisionDetectionMode = CollisionDetectionMode.ContinuousSpeculative; rb.sleepThreshold = .08f; rb.Sleep(); return pr;
+        }
+        /// <summary>Bullets also chip breakable loose props (crates, barrels) they pass.</summary>
+        public static void Shove(Vector3 from, Vector3 dir, float dist, float power, float dmg, Vehicle owner) { if (Physics.Raycast(from, dir, out var h, dist, 1 << Layers.Prop, QueryTriggerInteraction.Ignore)) { var pr = h.collider.GetComponentInParent<Prop>(); if (pr && pr.body) pr.body.AddForceAtPosition((dir + Vector3.up * .5f) * power, h.point, ForceMode.VelocityChange); var d = h.collider.GetComponentInParent<Destructible>(); if (d) d.Hit(dmg, owner); } }
         public static void Shove(Vector3 from, Vector3 dir, float dist, float power) { if (Physics.Raycast(from, dir, out var h, dist, 1 << Layers.Prop, QueryTriggerInteraction.Ignore)) { var pr = h.collider.GetComponent<Prop>(); if (pr) pr.body.AddForceAtPosition((dir + Vector3.up * .5f) * power, h.point, ForceMode.VelocityChange); } }
     }
 
@@ -84,14 +94,14 @@ namespace CrashCrew
         public static Mirror I; public Camera cam; public RenderTexture view; public bool Warn { get; private set; } float beep; int frame;
         public static Mirror Create()
         {
-            if (I) return I; I = new GameObject("Rearview").AddComponent<Mirror>(); var c = I.cam = I.gameObject.AddComponent<Camera>(); c.enabled = false; c.fieldOfView = 30; c.nearClipPlane = .2f; c.farClipPlane = 260; I.view = new RenderTexture(640, 200, 16) { name = "Rearview" }; c.targetTexture = I.view; c.aspect = 3.2f;
+            if (I) return I; I = new GameObject("Rearview").AddComponent<Mirror>(); var c = I.cam = I.gameObject.AddComponent<Camera>(); c.enabled = false; c.fieldOfView = 30; c.nearClipPlane = .2f; c.farClipPlane = 260; I.view = Perf.Low ? new RenderTexture(320, 100, 16) : new RenderTexture(640, 200, 16) { name = "Rearview" }; c.targetTexture = I.view; c.aspect = 3.2f;
             var d = c.GetUniversalAdditionalCameraData(); d.renderPostProcessing = false; d.renderShadows = false; d.requiresDepthOption = CameraOverrideOption.Off; d.requiresColorOption = CameraOverrideOption.Off; return I;
         }
         public static bool Fitted(Vehicle p) { var G = GameManager.I; return p && p.Alive && (p.mods.mirror > 0 || G && G.match); }
         public void Track(Vehicle p) { var f = Vector3.ProjectOnPlane(p.transform.forward, Vector3.up); if (f.sqrMagnitude < .05f) f = Vector3.forward; f.Normalize(); transform.SetPositionAndRotation(p.transform.position + Vector3.up * (p.rig.bounds.max.y + .5f) - f * (p.rig.bounds.extents.z + .1f), Quaternion.LookRotation(-f + Vector3.down * .1f)); }
         void LateUpdate()
         {
-            var G = GameManager.I; var p = G ? G.player : null; bool on = G && !G.paused && (G.phase == GameManager.Phase.Fight || G.phase == GameManager.Phase.Intro) && Fitted(p); cam.enabled = on && (frame++ & 1) == 0; if (!on) { Warn = false; return; } Track(p); // every other frame is plenty for a mirror this size
+            var G = GameManager.I; var p = G ? G.player : null; bool on = G && !G.paused && (G.phase == GameManager.Phase.Fight || G.phase == GameManager.Phase.Intro) && Fitted(p); cam.enabled = on && (frame++ & (Perf.Low ? 3 : 1)) == 0; if (!on) { Warn = false; return; } Track(p); // every other frame is plenty for a mirror this size (every 4th on phones)
             bool was = Warn; Warn = false; foreach (var o in G.vehicles) { if (!o || !o.Alive || o.team == p.team) continue; var l = p.transform.InverseTransformPoint(o.transform.position); if (l.z > -3 || l.z < -45 || Mathf.Abs(l.x) > 5 - l.z * .1f) continue; float close = Vector3.Dot(o.car.Body.linearVelocity - p.car.Body.linearVelocity, (p.transform.position - o.transform.position).normalized); if (close > 9 && -l.z / close < 1.3f) { Warn = true; break; } }
             if (Warn && !was && Time.unscaledTime > beep) { beep = Time.unscaledTime + 1.5f; AudioMan.UI("lock", .5f); }
         }

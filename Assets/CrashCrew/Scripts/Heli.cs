@@ -54,7 +54,7 @@ namespace CrashCrew
             // nose at the target, leaning into the way it is flying
             var face = t ? t.Center - b.position : b.linearVelocity; face.y = 0; if (face.sqrMagnitude < .01f) face = transform.forward; var yaw = Quaternion.LookRotation(face);
             var local = Quaternion.Inverse(yaw) * vel; var rot = yaw * Quaternion.Euler(Mathf.Clamp(local.z * 1.3f, -18, 18), 0, Mathf.Clamp(-local.x * 1.3f, -22, 22)); b.MoveRotation(Quaternion.Slerp(b.rotation, rot, 1 - Mathf.Exp(-dt * 4))); b.angularVelocity = Vector3.zero;
-            if (t && G.Fighting) Shoot(t, dt);
+            if (t && G.Live) Shoot(t, dt);
         }
 
         void Shoot(Vehicle t, float dt)

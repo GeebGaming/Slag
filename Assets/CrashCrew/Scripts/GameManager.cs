@@ -13,6 +13,8 @@ namespace CrashCrew
         public enum Phase { Menu, Map, Intro, Fight, Cleared, Choice, Over }
         public static GameManager I;
         public Phase phase; public bool Fighting { get { return phase == Phase.Fight; } }
+        /// <summary>Cars may hurt each other: a real fight, or the derby behind the main menu.</summary>
+        public bool Live { get { return phase == Phase.Fight || attract && phase == Phase.Menu; } } [NonSerialized] public bool attract;
         public Arena arena; public Encounter enc; public readonly List<Vehicle> vehicles = new List<Vehicle>(); public Vehicle player; public ChaseCamera cam;
         public RunState run; public MapNode[,] map; public MapNode node; public int car, paint, heat, chromeEarned; public bool paused; public float matchTime; GameObject stageCar;
 
@@ -25,17 +27,19 @@ namespace CrashCrew
         void Awake()
         {
             if (I != null && I != this) { Destroy(gameObject); return; }
-            I = this; Application.targetFrameRate = -1; Layers.Setup(); Random.InitState(Environment.TickCount);
+            I = this; Application.targetFrameRate = -1; Perf.Setup(); Layers.Setup(); Random.InitState(Environment.TickCount);
             var c = new GameObject("Main Camera") { tag = "MainCamera" }; var cc = c.AddComponent<Camera>(); cc.nearClipPlane = .2f; cc.farClipPlane = 1700; c.AddComponent<AudioListener>(); cam = c.AddComponent<ChaseCamera>();
-            var data = cc.GetUniversalAdditionalCameraData(); data.renderPostProcessing = true; data.antialiasing = AntialiasingMode.SubpixelMorphologicalAntiAliasing;
-            if (UniversalRenderPipeline.asset) UniversalRenderPipeline.asset.shadowDistance = 160;
-            Post(); FX.Create(); AudioMan.Create(); SlowMo.Create(); Sight.Create(); Mirror.Create(); HUD.Create(); Menu.Create();
-            car = PlayerPrefs.GetInt("lastCar", 0); if (!Unlocked(car)) car = 0; paint = PlayerPrefs.GetInt("paint" + car, car);
+            var data = cc.GetUniversalAdditionalCameraData(); data.renderPostProcessing = true; data.antialiasing = Perf.Low ? AntialiasingMode.None : AntialiasingMode.SubpixelMorphologicalAntiAliasing;
+            if (UniversalRenderPipeline.asset) UniversalRenderPipeline.asset.shadowDistance = Perf.Low ? 55 : 160;
+            Post(); FX.Create(); AudioMan.Create(); SlowMo.Create(); Sight.Create(); Mirror.Create(); HUD.Create(); Menu.Create(); TouchControls.Create(); Highlights.Create(); Jumbotron.Create();
+            car = PlayerPrefs.GetInt("lastCar", 0); if (!Unlocked(car)) car = 0; paint = PlayerPrefs.GetInt("paint" + car, GameTuning.StartPaint(car));
         }
-        void Start() { ShowMenu(); }
+        void Start() { if (!CrashCrew.Intro.Seen) CrashCrew.Intro.Play(ShowMenu); else ShowMenu(); } // the opening cutscene plays once, on first launch
 
         Volume post;
         void Post() { post = new GameObject("Post").AddComponent<Volume>(); post.isGlobal = true; post.priority = 10; }
+        /// <summary>Swaps in an arena built elsewhere (the intro cutscene builds its own).</summary>
+        public void UseArena(Arena a) { DropArena(); SetArena(a); }
         void SetArena(Arena a) { arena = a; if (!post) return; if (post.sharedProfile) Destroy(post.sharedProfile); post.sharedProfile = a.rig.Grade(); }
 
         // ---- flow
@@ -51,7 +55,7 @@ namespace CrashCrew
             Geo.Obj("Disc", Geo.Cylinder(5, .5f, 48), Assets.Surface("metal", new Color(.3f, .32f, .35f), .5f, .4f), stageCar.transform, Vector3.up * .25f, Quaternion.identity); Geo.Obj("Rim", Geo.Cylinder(5.12f, .3f, 48), Assets.Surface("", new Color(1, .4f, .19f), 0, 0, 1.6f), stageCar.transform, Vector3.up * .2f, Quaternion.identity);
         }
         void DropArena() { if (arena) DestroyImmediate(arena.gameObject); arena = null; }
-        void Clear()
+        public void Clear()
         {
             foreach (var v in vehicles) if (v) Destroy(v.gameObject); vehicles.Clear(); player = null; if (enc) Destroy(enc.gameObject); enc = null; ScrapBit.Vacuum = false; foreach (var b in ScrapBit.All.ToArray()) Destroy(b.gameObject); if (stageCar) Destroy(stageCar);
             foreach (var p in FindObjectsByType<Projectile>(FindObjectsSortMode.None)) Destroy(p.gameObject); foreach (var p in FindObjectsByType<FirePatch>(FindObjectsSortMode.None)) Destroy(p.gameObject); foreach (var m in Mine.All.ToArray()) Destroy(m.gameObject); FX.Clear();
@@ -59,11 +63,11 @@ namespace CrashCrew
 
         public void NewRun(int seed, bool daily)
         {
-            match = false; if (!Coop.Starting) Coop.Leave(); run = new RunState { seed = seed, car = car, paint = paint, heat = heat, daily = daily, scrap = 25 }; run.weapons[daily ? (int)GameTuning.I.vehicles[car].weapon : Career.Starter(car)] = 1; PlayerPrefs.SetInt("lastCar", car); map = run.Map(); OpenMap();
+            match = false; Highlights.Reset(); if (!Coop.Starting) Coop.Leave(); run = new RunState { seed = seed, car = car, paint = paint, heat = heat, daily = daily, scrap = 25 }; run.weapons[daily ? (int)GameTuning.I.vehicles[car].weapon : Career.Starter(car)] = 1; PlayerPrefs.SetInt("lastCar", car); map = run.Map(); OpenMap();
         }
         /// <summary>Couch co-op run in the SWAT van for everyone who joined.</summary>
         public void NewCoopRun() { car = 5; paint = 0; Coop.Starting = true; NewRun(UnityEngine.Random.Range(1, 99999999), false); Coop.Starting = false; run.coop = Coop.Players.Count; run.scrap = 25 + 10 * (run.coop - 1); }
-        public void Continue() { match = false; Coop.Leave(); run = RunState.Load(); if (run == null) { ShowMenu(); return; } map = run.Map(); OpenMap(); }
+        public void Continue() { match = false; Coop.Leave(); run = RunState.Load(); if (run == null) { ShowMenu(); return; } map = run.Map(); if (run.finale) Finale(); else OpenMap(); }
         public void OpenMap() { phase = Phase.Map; Time.timeScale = 1; Time.fixedDeltaTime = .02f; run.Save(); HUD.Show(false); if (stageCar) Destroy(stageCar); AudioMan.Music("music_menu"); Menu.I.Map(); }
         public bool CanEnter(MapNode n) { if (n.row != run.row + 1) return false; return run.row < 0 || map[run.row, run.col].next.Contains(n.col); }
 
@@ -85,16 +89,16 @@ namespace CrashCrew
         {
             StopAllCoroutines(); Time.timeScale = 1; Clear(); phase = Phase.Intro; matchTime = 0; var T = GameTuning.I; DropArena(); var r = run.Rng(5);
             bool vale = run.vale && node.type != NodeType.Boss; if (vale) { run.vale = false; run.valeSeen = true; Arena.ValeFound = true; }
-            for (int i = 0; i < 4; i++) { DropArena(); SetArena(Arena.Generate(vale ? 4 : run.act, r.Next(1 << 20))); if (arena.nav.Reachable > 330) break; } // reject layouts that strand too much floor
-            arena.SpawnPickups(); arena.SpawnExtras(); if (!vale && !run.valeSeen && !run.vale && node.type != NodeType.Boss && run.Rng(88).NextDouble() < .3f) { Vector3 far = Vector3.zero; for (int i = 0; i < 30; i++) { var q = arena.nav.Random(); if (q.y < .5f && q.magnitude > far.magnitude && (q - arena.playerStart).magnitude > 60) far = q; } if (far != Vector3.zero) RuneStone.Create(arena.transform, far, Mathf.Atan2(-far.x, -far.z) * Mathf.Rad2Deg, true); }
+            for (int i = 0; i < 4; i++) { DropArena(); int sd = r.Next(1 << 20); if (Cheats.Seed >= 0) sd = Cheats.Seed + i; SetArena(Arena.Generate(Cheats.Biome >= 0 ? Cheats.Biome : vale ? 4 : run.act, sd)); if (arena.nav.Reachable > 330) break; } // reject layouts that strand too much floor
+            arena.SpawnPickups(); arena.SpawnExtras(); Jumbotron.Build(arena); if (!vale && !run.valeSeen && !run.vale && node.type != NodeType.Boss && run.Rng(88).NextDouble() < .3f) { Vector3 far = Vector3.zero; for (int i = 0; i < 30; i++) { var q = arena.nav.Random(); if (q.y < .5f && q.magnitude > far.magnitude && (q - arena.playerStart).magnitude > 60) far = q; } if (far != Vector3.zero) RuneStone.Create(arena.transform, far, Mathf.Atan2(-far.x, -far.z) * Mathf.Rad2Deg, true); }
             var p = arena.nav.Nearest(arena.playerStart); var m = run.Build(); float max = run.MaxHealth; player = Vehicle.Spawn(run.coop > 0 ? Coop.VanDef : T.vehicles[run.car], run.coop > 0 ? new Color(.08f, .1f, .16f) : GameTuning.Paints[run.paint], p + Vector3.up * .6f, Quaternion.LookRotation(new Vector3(-p.x, 0, -p.z) + Vector3.forward * .01f), run.coop > 0 ? "SWAT VAN" : "YOU", true, m, max, 0, MyKit(run.car)); if (run.coop > 0) SwatVan.Fit(player); player.health = max * run.hp; player.RefreshPlates(); player.RestoreDamage(run.flats, run.panels);
             int sig = (int)player.def.weapon; if (run.weapons[sig] > 0) player.Give(sig, run.weapons[sig]); for (int i = 0; i < GameTuning.Guns; i++) if (i != sig && run.weapons[i] > 0) player.Give(i, run.weapons[i]);
-            player.gameObject.AddComponent<PlayerDriver>(); vehicles.Add(player); enc = Encounter.Create(this, node.type); cam.target = player; cam.Snap(); Menu.I.Hide(); HUD.Show(true); HUD.I.Bind(player); AudioMan.Music("music_battle"); StartCoroutine(Intro());
+            player.gameObject.AddComponent<PlayerDriver>(); vehicles.Add(player); enc = Encounter.Create(this, node.type); cam.target = player; cam.Snap(); Menu.I.Hide(); HUD.Show(true); HUD.I.Bind(player); AudioMan.Music("music_battle"); Highlights.Fight(arena); StartCoroutine(Intro());
         }
 
         IEnumerator Intro()
         {
-            HUD.Title(enc.Title, enc.Brief); yield return new WaitForSeconds(2.1f); HUD.Big("WRECK 'EM", .9f); AudioMan.UI("go"); phase = Phase.Fight;
+            HUD.Title(enc.Title, enc.Brief); yield return new WaitForSeconds(2.1f); HUD.Big(node != null && node.type == NodeType.Range ? "GO!" : "WRECK 'EM", .9f); AudioMan.UI("go"); phase = Phase.Fight;
         }
         public int EnemiesAlive { get { int n = 0; foreach (var v in vehicles) if (v && !v.isPlayer && v.Alive) n++; return n; } }
         public void AddScrap(int n) { if (run == null) return; run.scrap += n; HUD.ScrapTick(n); }
@@ -102,7 +106,8 @@ namespace CrashCrew
         public void OnDeath(Vehicle v, Vehicle by, string src)
         {
             bool trap = by == null && Hazards.Is(src); if (trap && !v.isPlayer && !Derby) HUD.Feed(src, "flattened", v.driver, false, false);
-            if (v.isPlayer) { HUD.Feed(by != null ? by.driver : trap ? src : "YOU", by != null ? src : trap ? "wrecked" : "wrecked yourself", by != null || trap ? "YOU" : "", false, true); if (Derby) MatchDeath(v, by, src); StartCoroutine(Wrecked(by != null ? by.driver + ", " + src.ToLower() : trap ? "the " + src.ToLower() : "your own explosives")); return; }
+            if (v.isPlayer) { Highlights.Wrecked(v, by); HUD.Feed(by != null ? by.driver : trap ? src : "YOU", by != null ? src : trap ? "wrecked" : "wrecked yourself", by != null || trap ? "YOU" : "", false, true); if (Derby) MatchDeath(v, by, src); StartCoroutine(Wrecked(by != null ? by.driver + ", " + src.ToLower() : trap ? "the " + src.ToLower() : "your own explosives")); return; }
+            if (by != null && by.isPlayer) Highlights.Kill(v, src);
             if (Derby) HUD.Feed(by != null ? by.driver : v.driver, by != null ? src : "wrecked", by != null ? v.driver : "", by != null && by.isPlayer, false);
             if (match) { MatchDeath(v, by, src); StartCoroutine(Forget(v)); return; }
             if (enc && (by != null || trap)) { enc.Killed(v); if (by != null && by.isPlayer) { run.kills++; HUD.Kill(v); } else if (v.elite || v.boss) HUD.Toast(v.driver + " WRECKED", new Color(1, .72f, .2f)); } StartCoroutine(Forget(v));
@@ -113,23 +118,33 @@ namespace CrashCrew
         /// <summary>Slow motion for kills that took skill: one huge hit, a long shot, mid-air, or two at once.</summary>
         public void PlayerKill(Vehicle v, float before, string src)
         {
-            Career.Add("wrecks"); var T = GameTuning.I; bool direct = src != "Fire" && src != "Arc" && src != "Spite" && src != "Gun drone"; bool twin = Time.time - lastKill < .6f; lastKill = Time.time; if (!direct || phase != Phase.Fight) return; float dist = Vector3.Distance(v.Center, player.Center);
-            string why = twin ? "DOUBLE KILL" : before >= v.maxHealth * T.cleanShare ? (src == "Ramming" ? "FLATTENED" : "ONE SHOT") : player.manned && dist > T.cleanRange ? "LONG SHOT" : !player.car.Grounded && player.car.AirTime > .35f ? "AIRBORNE" : null; if (why == null) return; Career.Add("clean");
+            Career.Add("wrecks"); var T = GameTuning.I; bool direct = src != "Fire" && src != "Arc" && src != "Spite" && src != "Gun drone"; bool twin = Time.time - lastKill < .6f; lastKill = Time.time; if (!direct || phase != Phase.Fight) { Highlights.Style(null); return; } float dist = Vector3.Distance(v.Center, player.Center);
+            string why = twin ? "DOUBLE KILL" : before >= v.maxHealth * T.cleanShare ? (src == "Ramming" ? "FLATTENED" : "ONE SHOT") : player.manned && dist > T.cleanRange ? "LONG SHOT" : !player.car.Grounded && player.car.AirTime > .35f ? "AIRBORNE" : null; Highlights.Style(why); if (why == null) return; Career.Add("clean");
             if (SlowMo.Trigger(T.killSpeed, T.killSeconds, v)) HUD.Moment("CLEAN KILL", why + (why == "LONG SHOT" ? "  " + Mathf.RoundToInt(dist) + " M" : ""), Kit.Amber);
         }
 
         public void Cleared() { if (phase == Phase.Fight) StartCoroutine(ClearedRoutine()); }
         IEnumerator ClearedRoutine()
         {
-            phase = Phase.Cleared; ScrapBit.Vacuum = true; HUD.Big(node.type == NodeType.Boss ? "BOSS WRECKED" : Derby ? (match && matchTeams ? "YOUR TEAM WINS" : "LAST ONE ROLLING") : "CLEARED", 2.2f); AudioMan.UI("win"); Time.timeScale = .35f; Time.fixedDeltaTime = .007f; yield return new WaitForSecondsRealtime(.9f); Time.timeScale = 1; Time.fixedDeltaTime = .02f; yield return new WaitForSeconds(1.9f);
+            phase = Phase.Cleared; ScrapBit.Vacuum = true; bool range = node.type == NodeType.Range, swept = range && TargetRange.Left <= 0; HUD.Big(range ? (swept ? "ALL TARGETS DOWN" : "TIME!") : node.type == NodeType.Boss ? (run.finale ? "MECH WRECKED" : "BOSS WRECKED") : Derby ? (match && matchTeams ? "YOUR TEAM WINS" : "LAST ONE ROLLING") : "CLEARED", 2.2f); AudioMan.UI("win"); Time.timeScale = .35f; Time.fixedDeltaTime = .007f; yield return new WaitForSecondsRealtime(.9f); Time.timeScale = 1; Time.fixedDeltaTime = .02f; yield return new WaitForSeconds(1.9f);
             if (match) { FinishMatch(true); yield break; } foreach (var b in ScrapBit.All.ToArray()) b.Collect(); run.hp = Mathf.Max(.02f, player.health / player.maxHealth); run.flats = player.FlatMask; run.panels = player.PanelMask; run.time += matchTime; run.fights++; phase = Phase.Choice; HUD.Show(false);
-            if (node.type == NodeType.Boss) Career.Add("bosses"); if (node.type == NodeType.Boss && run.act == RunState.Acts - 1) { Finish(true, ""); yield break; }
-            if (node.type == NodeType.Boss) { run.Heal(.6f); run.flats = 0; run.scrap += 40; Menu.I.Reward(EnemyKind.BossName[run.act] + " IS SCRAP", "Pick a trophy. 60% armor repaired, new tires, +40 scrap.", .62f); } else if (node.type == NodeType.Elite) Menu.I.Reward("ELITE WRECKED", "Pick one. Elites carry better parts.", .3f); else { run.Heal(.08f); Menu.I.Reward("FIGHT WON", "Field repair: +8% armor. Now bolt on one upgrade.", 0); }
+            if (node.type == NodeType.Boss) Career.Add("bosses"); if (node.type == NodeType.Boss && run.finale) { Finish(true, ""); yield break; }
+            if (node.type == NodeType.Boss) { run.Heal(.6f); run.flats = 0; run.scrap += 40; Menu.I.Reward(EnemyKind.BossName[run.act] + " IS SCRAP", "Pick a trophy. 60% armor repaired, new tires, +40 scrap.", .62f); } else if (range) { if (swept) { var prize = run.Prize(GameTuning.I.rangeLuck); if (prize != null) run.Take(prize); else run.scrap += 60; Menu.I.Prize("RANGE CLEARED", "Every target down with " + Mathf.CeilToInt(enc.timer) + "s to spare. The range owner hands over a prize.", prize); } else { int pay = TargetRange.Hit * GameTuning.I.rangeScrap; run.scrap += pay; Menu.I.Result("TIME'S UP", "You smashed " + TargetRange.Hit + " of " + TargetRange.Total + " targets. The range owner pays " + pay + " scrap for the damage.\n\nHit every target next time for a rare prize."); } TargetRange.Clear(); }
+            else if (node.type == NodeType.Elite) Menu.I.Reward("ELITE WRECKED", "Pick one. Elites carry better parts.", .3f); else { run.Heal(.08f); Menu.I.Reward("FIGHT WON", "Field repair: +8% armor. Now bolt on one upgrade.", 0); }
         }
         /// <summary>Called when a node is finished, whatever kind it was.</summary>
         public void Leave()
         {
+            if (node.type == NodeType.Boss && run.act == RunState.Acts - 1) { Finale(); return; }
             if (node.type == NodeType.Boss) { run.act++; run.row = -1; run.col = 2; run.path.Clear(); map = run.Map(); } OpenMap();
+        }
+
+        /// <summary>All three bosses are wrecked: Magnus loses his temper (the cutscene), then the fight against his mech. The run is saved
+        /// here, so quitting during it brings you back to this point.</summary>
+        public void Finale()
+        {
+            StopAllCoroutines(); run.finale = true; run.act = RunState.Acts - 1; run.row = RunState.Rows - 1; run.col = 2; run.rerolls = 0; run.bet = false; run.Save();
+            phase = Phase.Choice; Time.timeScale = 1; Time.fixedDeltaTime = .02f; Clear(); CrashCrew.Intro.PlayFinale(() => { node = new MapNode { row = run.row, col = 2, type = NodeType.Boss }; BeginFight(); });
         }
 
         IEnumerator Wrecked(string by)
@@ -139,7 +154,7 @@ namespace CrashCrew
         void Finish(bool win, string by)
         {
             phase = Phase.Over; int rows = run.act * RunState.Rows + Mathf.Max(0, run.row); chromeEarned = Mathf.RoundToInt((rows * 6 + run.act * 40 + run.kills + (win ? 200 : 0)) * (1 + .2f * run.heat)); Chrome += chromeEarned; if (win && run.heat >= MaxHeat) PlayerPrefs.SetInt("maxheat", Mathf.Min(5, run.heat + 1)); if (rows > PlayerPrefs.GetInt("best", 0)) PlayerPrefs.SetInt("best", rows);
-            Career.Add("runs"); RunState.Delete(); HUD.Show(false); Menu.I.Results(win, by);
+            Career.Add("runs"); RunState.Delete(); HUD.Show(false); Highlights.Reel(() => Menu.I.Results(win, by));
         }
         public void Abandon() { Pause(false); if (phase == Phase.Over) return; if (match) { ShowMenu(); return; } Finish(false, "cold feet"); }
 
@@ -149,8 +164,9 @@ namespace CrashCrew
         {
             GameInput.Poll(); if (Fighting) { matchTime += Time.deltaTime; }
             if ((phase == Phase.Fight || phase == Phase.Intro) && GameInput.PauseDown) { if (paused) Menu.I.Resume(); else { Pause(true); Menu.I.PauseScreen(); } }
-            bool free = phase != Phase.Fight && phase != Phase.Intro && phase != Phase.Cleared || paused; Cursor.visible = free && !GameInput.GamepadActive; Cursor.lockState = free ? CursorLockMode.None : CursorLockMode.Locked;
-            if (phase == Phase.Menu && stageCar)
+            bool free = phase != Phase.Fight && phase != Phase.Intro && phase != Phase.Cleared || paused || Cheats.PanelOpen; Cursor.visible = free && !GameInput.GamepadActive; Cursor.lockState = free ? CursorLockMode.None : CursorLockMode.Locked;
+            if (phase == Phase.Menu && Menu.I) { if (Menu.I.showroom || !Menu.I.canvas.gameObject.activeSelf) Attract.End(); else Attract.Begin(); }
+            if (phase == Phase.Menu && stageCar && !Attract.On)
             {
                 stageCar.transform.GetChild(0).Rotate(0, 14 * Time.deltaTime, 0); var t = cam.transform; Vector3 f = arena.stage + new Vector3(-2.7f, 1.7f, 0), p = arena.stage + new Vector3(-1.6f + Mathf.Sin(Time.time * .13f) * .8f, 3.1f, -10.4f);
                 t.SetPositionAndRotation(p, Quaternion.LookRotation(f - p)); cam.cam.fieldOfView = 46;

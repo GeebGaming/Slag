@@ -80,17 +80,24 @@ namespace CrashCrew
 
         void InitParts()
         {
-            foreach (var r in rig.radii) tires.Add(new Tire { limit = TireLimit() }); var body = rig.body.Find("Body"); if (!body) return; shell = body.GetComponent<MeshFilter>(); var cut = BodyCut.Get(shell.sharedMesh, rig); shell.sharedMesh = cut.shell;
+            foreach (var r in rig.radii) tires.Add(new Tire { limit = TireLimit() }); shell = CutBody(rig, mat, (i, t, under) => panels.Add(new Panel { id = i, t = t, under = under }));
+        }
+        /// <summary>Splits the body into a shell and the panels that can come off (fenders, hood, trunk), each with the bare frame
+        /// under it built and hidden. The highlight reel uses it too, so replayed cars lose the same panels.</summary>
+        public static MeshFilter CutBody(VehicleRig rig, Material mat, System.Action<int, Transform, GameObject> made)
+        {
+            var body = rig.body.Find("Body"); if (!body) return null; var shell = body.GetComponent<MeshFilter>(); var cut = BodyCut.Get(shell.sharedMesh, rig); shell.sharedMesh = cut.shell;
             for (int i = 0; i < BodyCut.Count; i++)
             {
-                if (!cut.panel[i]) continue; var p = new Panel { id = i }; p.t = Geo.Obj(PanelName[i], cut.panel[i], mat, rig.body, cut.hinge[i], Quaternion.identity).transform; p.under = Geo.Obj("Frame", cut.under[i], mat, rig.body, Vector3.zero, Quaternion.identity);
+                if (!cut.panel[i]) continue; var t = Geo.Obj(PanelName[i], cut.panel[i], mat, rig.body, cut.hinge[i], Quaternion.identity).transform; var under = Geo.Obj("Frame", cut.under[i], mat, rig.body, Vector3.zero, Quaternion.identity);
                 if (i == BodyCut.Hood)
-                {   // an engine to look at once the hood is gone
-                    if (!unitBox) unitBox = Geo.Box(Vector3.one); var pb = cut.panel[i].bounds; var at = cut.hinge[i] + new Vector3(0, pb.center.y + pb.extents.y * .15f, pb.center.z - .05f); void Bit(Vector3 o, Vector3 s, int rgb) { Geo.Obj("Engine", unitBox, Assets.Flat(rgb, 0, .4f), p.under.transform, at + o, Quaternion.identity).transform.localScale = s; }
+                {   /* an engine to look at once the hood is gone */
+                    if (!unitBox) unitBox = Geo.Box(Vector3.one); var pb = cut.panel[i].bounds; var at = cut.hinge[i] + new Vector3(0, pb.center.y + pb.extents.y * .15f, pb.center.z - .05f); void Bit(Vector3 o, Vector3 s, int rgb) { Geo.Obj("Engine", unitBox, Assets.Flat(rgb, 0, .4f), under.transform, at + o, Quaternion.identity).transform.localScale = s; }
                     Bit(Vector3.zero, new Vector3(.62f, .3f, .7f), 0x7C8894); Bit(new Vector3(0, .2f, 0), new Vector3(.3f, .14f, .44f), District.Fire); for (int s = -1; s <= 1; s += 2) for (int k = 0; k < 3; k++) Bit(new Vector3(s * .36f, .06f, (k - 1) * .22f), new Vector3(.2f, .1f, .1f), 0xB6C4CC);
                 }
-                p.under.SetActive(false); panels.Add(p);
+                under.SetActive(false); made(i, t, under);
             }
+            return shell;
         }
         float TireLimit() { return maxHealth * GameTuning.I.tireShare * Random.Range(.8f, 1.25f) * mods.tire; }
 
@@ -117,6 +124,7 @@ namespace CrashCrew
         /// <summary>Tears a tire off. The car then runs on the bare rim: slower, lower at that corner and pulling to that side.</summary>
         public bool BlowTire(int i, Vehicle by, bool quiet = false)
         {
+            if (car.walker) return false; // the mech has feet, not tires
             if (i < 0 || i >= tires.Count || tires[i].flat || Flats >= GameTuning.I.maxRims || !quiet && Time.time < popNext) return false; popNext = Time.time + 1.2f; var t = tires[i]; t.flat = true; var w = rig.wheels[i]; float R = car.SetRim(i, true); if (!t.rim) t.rim = BuildRim(w, R); t.rim.SetActive(true); w.GetComponent<MeshRenderer>().enabled = false;
             if (!rimLoop) rimLoop = AudioMan.Loop(gameObject, "rim", 55); if (quiet) return true; ThrowTire(w); FX.Sparks(w.position, Vector3.up, 16, 12); FX.Dust(w.position, 6, 1.3f); AudioMan.Play("tirepop", w.position, 1, Random.Range(.9f, 1.1f), 120);
             car.Body.AddTorque(transform.up * Mathf.Sign(rig.pivots[i].x) * Mathf.Min(3, Mathf.Abs(car.ForwardSpeed) * .12f), ForceMode.VelocityChange);

@@ -5,6 +5,7 @@ Shader "CrashCrew/Surface"
         [MainColor] _BaseColor ("Color", Color) = (1,1,1,1) [MainTexture] _BaseMap ("Palette", 2D) = "white" {}
         _Smoothness ("Smoothness", Range(0,1)) = .2 _Metallic ("Metallic", Range(0,1)) = 0 _Grain ("Surface detail", Range(0,1)) = 1 _Paint ("Car paint", Float) = 0
         [HDR] _EmissionColor ("Emission", Color) = (0,0,0,0) _EmissionMap ("Emission palette", 2D) = "white" {}
+        _Wear ("Battle damage", Range(0,1)) = 0 _Flash ("Hit flash", Color) = (0,0,0,0)
     }
     SubShader
     {
@@ -12,7 +13,7 @@ Shader "CrashCrew/Surface"
         HLSLINCLUDE
         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
         CBUFFER_START(UnityPerMaterial)
-        float4 _BaseMap_ST; half4 _BaseColor, _EmissionColor; half _Smoothness, _Metallic, _Grain, _Paint;
+        float4 _BaseMap_ST; half4 _BaseColor, _EmissionColor, _Flash; half _Smoothness, _Metallic, _Grain, _Paint, _Wear;
         CBUFFER_END
         ENDHLSL
 
@@ -71,6 +72,18 @@ Shader "CrashCrew/Surface"
                 if (_Paint > .5)
                 {   // road dirt settles low on the body and dulls the clear coat
                     half grime = saturate((.95 - i.os.y) * 1.1) * smoothstep(.36, .72, mid.g) * .42 * step(.05, dot(pal.rgb, 1)) * step(pal.a, .9); col = lerp(col, _DustCol.rgb * .55, grime); smooth *= 1 - grime * .75;
+                    if (_Wear > .01)
+                    {   // battle damage: soot blooms in patches, bare-metal scratches, and the glass crazes over
+                        half glass = step(.9, pal.a), w = _Wear;
+                        half soot = smoothstep(1.02 - w * .75, 1.1 - w * .75, macro.g * .55 + mid.r * .65) * (1 - glass);
+                        half4 sc = SAMPLE_TEXTURE2D(_SurfMacro, sampler_SurfMacro, float2(uv.x * 2.3, uv.y * .21) + .61);
+                        half scratch = smoothstep(.9 - w * .14, .93 - w * .14, sc.b) * (1 - soot) * (1 - glass) * saturate(w * 3);
+                        half4 cr = SAMPLE_TEXTURE2D(_SurfMacro, sampler_SurfMacro, uv * .9 + .23);
+                        half crack = (1 - smoothstep(.0, .035, abs(cr.r - .5))) * glass * smoothstep(.3, .65, w);
+                        col = lerp(col, half3(.05, .045, .04), soot * .92); smooth = lerp(smooth, .08, soot);
+                        col = lerp(col, half3(.62, .62, .6), scratch * .8); smooth = lerp(smooth, .55, scratch); metal = lerp(metal, 1, scratch * .6);
+                        col = lerp(col, half3(.85, .88, .9), crack * .85); smooth = lerp(smooth, .2, crack);
+                    }
                 }
                 else if (ground > .5)
                 {
@@ -86,6 +99,9 @@ Shader "CrashCrew/Surface"
 
                 InputData d = (InputData)0; d.positionWS = i.ws; d.positionCS = i.cs; d.normalWS = N; d.viewDirectionWS = GetWorldSpaceNormalizeViewDir(i.ws); d.shadowCoord = TransformWorldToShadowCoord(i.ws); d.bakedGI = SampleSH(N); d.normalizedScreenSpaceUV = GetNormalizedScreenSpaceUV(i.cs); d.shadowMask = half4(1,1,1,1);
                 SurfaceData f = (SurfaceData)0; f.albedo = col; f.metallic = metal; f.smoothness = saturate(smooth); f.occlusion = occ; f.alpha = 1; f.emission = _EmissionColor.rgb * em.rgb;
+                {   // hit flash and heal glow: strongest at the silhouette, never more than a soft overexposure
+                    half rim = pow(1 - saturate(dot(N, GetWorldSpaceNormalizeViewDir(i.ws))), 2); f.emission += min(_Flash.rgb, 2) * (.3 + .7 * rim) * _Flash.a;
+                }
                 half3 c = UniversalFragmentPBR(d, f).rgb;
                 // distance haze that brightens toward the sun
                 float k = unity_FogParams.x * dist; half haze = (1 - saturate(exp2(-k * k))) * lerp(1, .62, saturate((i.ws.y - 12) / 110)); half toward = pow(saturate(dot(-d.viewDirectionWS, _MainLightPosition.xyz)), 6); c = lerp(c, unity_FogColor.rgb + _HazeSun.rgb * toward, haze); return half4(c, 1);

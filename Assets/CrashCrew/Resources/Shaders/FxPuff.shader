@@ -12,7 +12,7 @@ Shader "CrashCrew/FxPuff"
             #pragma fragment frag
             #pragma target 3.0
             #include "UnityCG.cginc"
-            float _Glow; float4 _SceneLight, _MainLightPosition;
+            float _Glow; float4 _SceneLight, _MainLightPosition, _BlastPos[3], _BlastCol[3];
             struct a { float4 v:POSITION; float3 n:NORMAL; fixed4 c:COLOR; };
             struct v2f { float4 p:SV_POSITION; float3 w:TEXCOORD0; float3 n:TEXCOORD1; fixed4 c:COLOR; };
             v2f vert(a i) { v2f o; o.p = UnityObjectToClipPos(i.v); o.w = mul(unity_ObjectToWorld, i.v).xyz; o.n = UnityObjectToWorldNormal(i.n); o.c = i.c; return o; }
@@ -32,7 +32,8 @@ Shader "CrashCrew/FxPuff"
                     half3 hot = fire * (1 + _Glow * heat * heat * (.5 + .6 * pow(a, 10))); float crack = smoothstep(.56, .34, t) * smoothstep(.15, .7, a);
                     half3 soot = half3(.055, .05, .048) * _SceneLight.rgb * (.8 + N.y * .5) + half3(1, .26, .05) * crack * _Glow * .7; c = lerp(soot, hot, saturate(burn * 1.7 - (1 - heat) * .9)) * i.c.rgb; alpha = body * saturate(a * 1.5) * saturate(dist * .5 - .4) * .95;
                 }
-                else { float3 L = normalize(_MainLightPosition.xyz); float lit = saturate(dot(N, L) * .5 + .5) * .75 + N.y * .12 + .16; c = i.c.rgb * _SceneLight.rgb * lit * (.72 + .56 * t); alpha *= .74; }
+                else { float3 L = normalize(_MainLightPosition.xyz); float lit = saturate(dot(N, L) * .5 + .5) * .75 + N.y * .12 + .16; half3 glow = 0; for (int k = 0; k < 3; k++) { float3 d = _BlastPos[k].xyz - i.w; float l = dot(d, d); glow += _BlastCol[k].rgb * saturate(dot(N, d) / sqrt(l + .01) * .5 + .5) / (1 + l * _BlastPos[k].w); }
+                    c = i.c.rgb * (_SceneLight.rgb * lit + glow * .8) * (.72 + .56 * t); alpha *= .74; }
                 return half4(c, alpha);
             }
             ENDCG

@@ -3,7 +3,32 @@ using UnityEngine;
 
 namespace CrashCrew
 {
-    public enum WeaponId { TwinGuns, RocketPods, Cannon, Mortar, Rotary, MissileRack, Flamer, Ripsaw, Tesla, Railgun, Singularity }
+    public enum GroundStyle { Flat, Gentle, FlatMiddleHillyEdges, Wild, Tiers }
+
+    /// <summary>How one map type's fight floor is shaped: noise hills, hand-made set pieces and scattered cover.</summary>
+    [System.Serializable]
+    public class GroundRecipe
+    {
+        public string map = "";
+        [Tooltip("Flat = the old flat floor. Gentle = low, long rolls. Flat middle, hilly edges = open centre, hills toward the walls. Wild = big hills and valleys everywhere. Tiers = gentle rolls plus raised flat decks joined by wide ramps, with drop-offs to jump off.")] public GroundStyle style = GroundStyle.Tiers;
+        [Tooltip("Multiplies the style's hill height. 0 flattens it, 1.5 is half again as tall.")] [Range(0, 2)] public float intensity = 1;
+        [Tooltip("Metres across a typical hill. Bigger = broader, smoother hills.")] public float hillSize = 52;
+        [Tooltip("0 = round rolling hills, 1 = sharp ridges and jump lips.")] [Range(0, 1)] public float ridges = .45f;
+        [Tooltip("Steepest slope the ground may have, in degrees. Cars climb about 30 comfortably.")] [Range(10, 40)] public float maxSlope = 27;
+        [Tooltip("How much noise-clustered junk and cover is scattered over the ground.")] [Range(0, 1)] public float scatter = .5f;
+        [Tooltip("Tiers style: how many raised decks, and the height range of a deck in metres.")] public int tierCount = 4; public float tierMin = 3.5f, tierMax = 7.5f;
+        [Tooltip("Tiers style: steepest ramp up onto a deck, in degrees, and ramp width in metres.")] [Range(8, 25)] public float rampSlope = 17; public float rampWidth = 12;
+        [Tooltip("Share of the board's building spots given to hand-made set pieces (prefabs in Resources/SetPieces) instead of the built-in modules.")] [Range(0, 1)] public float setPieces = .4f;
+        public GroundRecipe() { }
+        public GroundRecipe(string m) { map = m; }
+        /// <summary>Tallest hill in metres, and the share of the arena radius kept flat in the middle.</summary>
+        public float Height { get { return intensity * (style == GroundStyle.Wild ? 9 : style == GroundStyle.FlatMiddleHillyEdges ? 6.5f : style == GroundStyle.Gentle || style == GroundStyle.Tiers ? 1.3f : 0); } }
+        public float FlatMiddle { get { return style == GroundStyle.Wild ? .06f : style == GroundStyle.FlatMiddleHillyEdges ? .5f : .25f; } }
+        /// <summary>Gentle and Tiers roll over long distances so there is room to get up to speed.</summary>
+        public bool Long { get { return style == GroundStyle.Gentle || style == GroundStyle.Tiers; } }
+    }
+
+    public enum WeaponId { TwinGuns, RocketPods, Cannon, Mortar, Rotary, MissileRack, Flamer, Ripsaw, Tesla, Railgun, Singularity, Laser, NailGun, TowHook }
 
     [Serializable]
     public class VehicleDef
@@ -15,6 +40,9 @@ namespace CrashCrew
         public WeaponId weapon;
         public float armor = 200, topSpeed = 34, accel = 24, turn = 2.4f, mass = 1500, ram = 1;
         public int unlockCost;
+        [Tooltip("Built-in perk: air, drift, plow or nitro (see CarController and Vehicle). Empty for none.")] public string perk = "";
+        [Tooltip("Paint job the car starts with (index into the paint list); -1 uses the car's own slot.")] public int paint = -1;
+        [TextArea] public string perkText = "";
     }
 
     [Serializable]
@@ -37,13 +65,28 @@ namespace CrashCrew
             {
                 if (inst == null) { patched = false; inst = Resources.Load<GameTuning>("GameTuning"); }
                 if (inst == null) inst = CreateInstance<GameTuning>();
-                if (!patched) { patched = true; var l = new WeaponDef[Guns]; for (int i = 0; i < Guns; i++) l[i] = i < Base ? inst.weapons[i] : Exotic[i - Base]; inst.weapons = l; } // the saved asset only holds the first six
+                if (!patched) { patched = true; var l = new WeaponDef[Guns]; for (int i = 0; i < Guns; i++) l[i] = i < Base ? inst.weapons[i] : Exotic[i - Base]; inst.weapons = l; if (inst.vehicles.Length < Cars) { var c = new VehicleDef[Cars]; for (int i = 0; i < Cars; i++) c[i] = i < inst.vehicles.Length ? inst.vehicles[i] : Extra[i - (Cars - Extra.Length)]; inst.vehicles = c; } } // the saved asset only holds the first six
                 return inst;
             }
         }
 
         /// <summary>Guns every player has, and the total with the ones milestones unlock.</summary>
-        public const int Base = 6, Guns = 11;
+        public const int Base = 6, Guns = 14;
+        /// <summary>Cars in the garage: the six in the saved asset and the four built in code (CustomCars.cs).</summary>
+        public const int Cars = 10;
+        /// <summary>The paint a car has before the player picks one.</summary>
+        public static int StartPaint(int car) { var v = I.vehicles; int p = car < v.Length ? v[car].paint : -1; return p >= 0 ? p : car % Paints.Length; }
+        static readonly VehicleDef[] Extra =
+        {
+            new VehicleDef { name = "SKIPJACK", role = "Air ace", hullHex = "e73329", paint = 9, weapon = WeaponId.NailGun, armor = 140, topSpeed = 38, accel = 31, turn = 2.9f, mass = 1000, ram = .8f, unlockCost = 160, perk = "air",
+                blurb = "A roll cage with an engine bolted on. Spends more time in the air than on the ground.", perkText = "HANG TIME: stronger double jump, 30% faster flips, steers in the air, trick boosts last 50% longer" },
+            new VehicleDef { name = "RONIN", role = "Drift king", hullHex = "e73329", paint = 6, weapon = WeaponId.Laser, armor = 175, topSpeed = 39, accel = 27, turn = 2.65f, mass = 1350, ram = .95f, unlockCost = 240, perk = "drift",
+                blurb = "Low, wide and always sideways. Holds a laser on you through the whole corner.", perkText = "DRIFT TUNED: mini-turbos charge 40% faster and chain one link further (x4)" },
+            new VehicleDef { name = "DOZER", role = "Bulldozer", hullHex = "e73329", paint = 1, weapon = WeaponId.TowHook, armor = 300, topSpeed = 29, accel = 19, turn = 2.0f, mass = 3000, ram = 1.5f, unlockCost = 340, perk = "plow",
+                blurb = "Six wheels and a blade. Hooks you, drags you in, and pushes you through a wall.", perkText = "PLOW BLADE: takes 40% less ramming damage, can't be rolled by a side hit, launches crates and barrels" },
+            new VehicleDef { name = "FURNACE", role = "Hot rod", hullHex = "e73329", paint = 8, weapon = WeaponId.Flamer, armor = 210, topSpeed = 40, accel = 22, turn = 2.2f, mass = 1700, ram = 1.15f, unlockCost = 400, perk = "nitro",
+                blurb = "A bare V8 with a car around it. Slow off the line, terrifying flat out.", perkText = "NITRO: turbo refills 60% faster and boosts 12% harder" },
+        };
         static readonly WeaponDef[] Exotic =
         {
             new WeaponDef { name = "FLAMETHROWER", sfx = "flame", damage = 2.5f, count = 60, interval = .04f, speed = 0, spread = 4, force = .1f, recharge = 9, aiMin = 0, aiMax = 21, blurb = "Short range, sets everything alight" },
@@ -51,6 +94,9 @@ namespace CrashCrew
             new WeaponDef { name = "TESLA COIL", sfx = "zap", damage = 27, count = 4, interval = .17f, speed = 0, spread = 0, force = 1, recharge = 11, aiMin = 0, aiMax = 48, blurb = "Lightning jumps between rivals" },
             new WeaponDef { name = "RAILGUN", sfx = "rail", damage = 140, count = 1, interval = .1f, speed = 0, spread = 0, force = 11, recharge = 15, aiMin = 12, aiMax = 160, blurb = "Goes through everyone in line" },
             new WeaponDef { name = "SINGULARITY", sfx = "orb", damage = 125, radius = 14, count = 1, interval = .1f, speed = 32, spread = 0, gravity = 22, force = 16, recharge = 18, aiMin = 14, aiMax = 60, blurb = "Drags cars in, then detonates" },
+            new WeaponDef { name = "LASER", sfx = "zap", damage = 1.6f, count = 70, interval = .05f, speed = 0, spread = 0, force = 0, recharge = 10, aiMin = 0, aiMax = 120, blurb = "Burns hotter the longer it stays on one target" },
+            new WeaponDef { name = "NAIL GUN", sfx = "mg", damage = 3.4f, count = 40, interval = .055f, speed = 0, spread = 1.3f, force = .2f, recharge = 9, aiMin = 0, aiMax = 85, blurb = "Nails punch through into a second car and chew tires" },
+            new WeaponDef { name = "TOW HOOK", sfx = "whoosh", damage = 16, count = 1, interval = .1f, speed = 0, spread = 0, force = 0, life = 1.8f, recharge = 8, aiMin = 8, aiMax = 55, blurb = "Hooks a rival and reels it in" },
         };
 
         [Header("World")]
@@ -75,11 +121,42 @@ namespace CrashCrew
         public float turboDrain = 26;
         public float turboRegen = 4.5f, turboSpeed = 1.42f, turboAccel = 1.9f;
 
+        [Header("Drift and mini-turbos (player)")]
+        [Tooltip("Slower than this the drift button is just a handbrake.")] public float driftMinSpeed = 9;
+        [Tooltip("Drift charge needed for each spark tier: yellow, orange, red.")] public float driftTier1 = .7f, driftTier2 = 1.5f, driftTier3 = 2.5f;
+        [Tooltip("Charge per second, and the extra per second while steering into the turn.")] public float driftCharge = .8f, driftChargeSteer = .6f;
+        [Tooltip("How hard a committed drift keeps turning when the stick is neutral, as a share of the car's turn rate.")] public float driftHold = .55f;
+        [Tooltip("How quickly the direction of travel catches up with the nose in a committed drift. The slide angle settles near turn rate / this, so higher = smaller angle.")] public float driftFollow = 4.5f;
+        [Tooltip("Turn rate multiplier during a committed drift.")] public float driftTurn = 1.15f;
+        [Tooltip("Seconds of boost for a yellow, orange and red mini-turbo.")] public float mini1 = .55f, mini2 = .95f, mini3 = 1.4f;
+        [Tooltip("Speed kick (m/s) on release for each tier.")] public float miniKick1 = 3, miniKick2 = 5, miniKick3 = 7.5f;
+        [Tooltip("Top speed multiplier while a mini-turbo burns.")] public float miniSpeed = 1.22f;
+        [Tooltip("Seconds after a mini-turbo in which a new drift keeps the chain going.")] public float chainWindow = .6f;
+        [Tooltip("Extra boost per link of a chain, up to the cap.")] public float chainBonus = .15f; public int chainMax = 3;
+        [Tooltip("No mix of turbo, mini-turbo and chain can push top speed past this multiple.")] public float boostCap = 1.5f;
+
+        [Header("Double jump and flips (player)")]
+        [Tooltip("Upward speed of the straight double jump, and of a flip.")] public float doubleJump = 10, flipJump = 7.5f;
+        [Tooltip("Seconds a flip or barrel roll takes.")] public float flipTime = .55f;
+        [Tooltip("Land within this many degrees of upright after a flip for a trick boost.")] public float trickAngle = 35;
+        [Tooltip("Seconds of boost and speed kick for a clean trick landing.")] public float trickBoost = .7f, trickKick = 4;
+
+        [Header("Target range (run node)")]
+        [Tooltip("Seconds on the clock in a target range.")] public float rangeTime = 50;
+        [Tooltip("How many targets a range sets up.")] public int rangeTargets = 12;
+        [Tooltip("Chance each act's map has one target range (never more than one).")] [Range(0, 1)] public float rangeChance = .75f;
+        [Tooltip("Rarity luck of the prize for hitting every target (boss trophies use .62).")] public float rangeLuck = .62f;
+        [Tooltip("Scrap per target hit when the clock runs out first.")] public int rangeScrap = 4;
+        [Tooltip("Hit points of one target.")] public float rangeTargetHp = 6;
+
         [Header("Signature weapon (matching car)")]
         public float signatureDamage = 1.15f;
 
         [Header("First-person turret")]
         [Tooltip("Damage multiplier for shots you aim yourself.")] public float mannedDamage = 1.3f;
+        [Tooltip("Seconds the camera takes to move into and out of the gun seat (eased both ways).")] public float adsBlendTime = .2f;
+        [Tooltip("How far below the crosshair the top of the gun sits, as a share of the half screen height (0.4 keeps the gun in the bottom 30% of the picture).")] public float adsClear = .4f;
+        [Tooltip("Least height in metres of the aim camera above the top of the gun.")] public float adsLift = .3f;
         public float mouseAim = .11f, stickAim = 170;
 
         [Header("Slow motion")]
@@ -114,6 +191,13 @@ namespace CrashCrew
 
         [Header("Arenas")]
         [Tooltip("Half the width of a fight arena, in metres.")] public float arenaHalf = 110;
+        [Header("Laser, tow hook and trick upgrades")]
+        [Tooltip("Laser: highest damage multiplier, seconds on one target to reach it, and how long the beam can slip off before the heat resets.")] public float laserMaxMult = 4.5f, laserRampTime = 2.5f, laserGrace = .2f;
+        [Tooltip("Laser beam brightness cap (keeps bloom sane).")] public float laserGlowCap = 6;
+        [Tooltip("Tow Hook reel-in strength (m/s gained per second).")] public float harpoonPull = 30;
+        [Tooltip("Spark Grinder reach behind the car, metres.")] public float sparkReach = 5.5f;
+        [Tooltip("Most crates and barrels per arena that are loose physics props (the rest stay bolted down).")] public int looseProps = 70;
+        [Tooltip("Fight floor shape per map type: salvage yard, pier 13, downtown.")] public GroundRecipe[] grounds = { new GroundRecipe("SALVAGE YARD"), new GroundRecipe("PIER 13") { hillSize = 60, ridges = .3f }, new GroundRecipe("DOWNTOWN") { hillSize = 46, ridges = .55f, scatter = .35f } };
         [Tooltip("Share of the 5x5 board left as open ground.")] [Range(0, .9f)] public float openGround = .5f;
 
         [Header("Runs")]
@@ -131,6 +215,8 @@ namespace CrashCrew
 
         [Header("Roof weapons")]
         [Tooltip("Let the player fire the roof weapon from the driving view (V, side mouse button or D-pad up) during runs too. Always on in deathmatch. Aiming it yourself still does more damage.")] public bool quickFireInRuns = false;
+        [Tooltip("Roof guns that fire this many shots or more per charge (twin cannons, shredder, flamethrower) only spray while the trigger is held, and letting go keeps the rest of the charge.")] public int streamShots = 12;
+        [Tooltip("Shortest burst a quick tap of a stream gun fires.")] public int streamTap = 6;
         [Tooltip("Damage multiplier for shooting a boss in its glowing rear panel.")] public float weakPoint = 1.8f;
 
         public VehicleDef[] vehicles =

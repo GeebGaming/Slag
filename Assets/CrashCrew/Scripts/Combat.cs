@@ -24,6 +24,7 @@ namespace CrashCrew
                 if (v.car.Body && v.Alive) { v.car.Body.AddForce(((v.Center - p).normalized + Vector3.up * .55f) * force * k * Mathf.Clamp(1600 / v.def.mass, .5f, 1.3f), ForceMode.VelocityChange); float big = force * k * Mathf.Clamp(1600 / v.def.mass, .5f, 1.3f); var axis = Vector3.Cross(Vector3.up, Vector3.ProjectOnPlane(v.Center - p, Vector3.up).normalized); v.car.Tumble(big > 5 ? big * .11f : 0, axis * Mathf.Min(5, big * .42f) + Random.onUnitSphere * force * k * .12f); }
                 v.Damage(dmg * k, owner, p, source);
             }
+            n = Physics.OverlapSphereNonAlloc(p, radius, cols, 1 << Layers.Prop, QueryTriggerInteraction.Ignore); for (int i = 0; i < n; i++) { var d = cols[i].GetComponentInParent<Destructible>(); if (d != null && seen.Add(d)) props.Add(d); } // loose crates and barrels
             foreach (var d in props) if (d) d.Hit(dmg, owner); Prop.Blast(p, radius * 1.5f, force);
         }
     }
@@ -36,7 +37,7 @@ namespace CrashCrew
         {
             if (shell == null) { shell = Geo.Cylinder(.5f, 1, 8); rocket = Geo.Cylinder(.5f, 1, 8, .25f); }
             var go = new GameObject("Projectile"); go.transform.SetPositionAndRotation(pos, Quaternion.LookRotation(vel));
-            var p = go.AddComponent<Projectile>(); p.owner = owner; p.w = w; p.vel = vel; p.mult = mult; p.target = target; p.born = Time.time; p.bounces = w.bounces;
+            var p = go.AddComponent<Projectile>(); Highlights.Track(go.transform); p.owner = owner; p.w = w; p.vel = vel; p.mult = mult; p.target = target; p.born = Time.time; p.bounces = w.bounces;
             bool isRocket = w.sfx == "rocket", big = w.gravity > 0 || w.damage > 50;
             var vis = new GameObject("Vis"); vis.transform.SetParent(go.transform, false); vis.transform.localRotation = Quaternion.Euler(90, 0, 0);
             vis.transform.localScale = big ? new Vector3(.42f, .7f, .42f) : isRocket ? new Vector3(.2f, .8f, .2f) : new Vector3(.13f, 1.3f, .13f);
@@ -108,7 +109,7 @@ namespace CrashCrew
         Vehicle owner; float born; Vector3 vel; bool landed; Renderer lamp;
         public static void Drop(Vehicle owner, Vector3 p)
         {
-            var go = new GameObject("Mine"); go.transform.position = p; var m = go.AddComponent<Mine>(); m.owner = owner; m.born = Time.time; m.vel = owner.car.Body.linearVelocity * .3f;
+            var go = new GameObject("Mine"); go.transform.position = p; var m = go.AddComponent<Mine>(); Highlights.Track(go.transform); m.owner = owner; m.born = Time.time; m.vel = owner.car.Body.linearVelocity * .3f;
             Geo.Obj("Base", Geo.Cylinder(.75f, .28f, 12, .55f), Assets.Surface("hazard", Color.white, .3f), go.transform, Vector3.up * .14f, Quaternion.identity);
             m.lamp = Geo.Obj("Lamp", Geo.Cylinder(.22f, .2f, 8), Assets.Surface("", new Color(1, .15f, .08f), 0, 0, 5), go.transform, Vector3.up * .34f, Quaternion.identity).GetComponent<Renderer>();
             AudioMan.Play("mine", p, .7f);
@@ -142,15 +143,21 @@ namespace CrashCrew
     /// <summary>Barrels and crates. Barrels chain-react and credit whoever lit them.</summary>
     public class Destructible : MonoBehaviour
     {
-        public float hp = 12, maxHp = 12; public bool explosive, depot; public Color dust = Color.grey; bool dead; Vehicle by;
+        public float hp = 12, maxHp = 12; public bool explosive, depot, target; public System.Action popped; public Color dust = Color.grey; bool dead; Vehicle by;
         public void Hit(float d, Vehicle who) { if (dead || depot && (who == null || !who.isPlayer || !GameManager.I.Fighting)) return; if (depot) HUD.Depot(this); hp -= d; by = who; if (hp <= 0) { dead = true; Invoke(nameof(Pop), explosive ? Random.Range(.04f, .18f) : 0); } }
         void Pop()
         {
-            Vector3 p = transform.position + Vector3.up * .6f; foreach (var c in GetComponentsInChildren<Collider>()) c.enabled = false;
+            Vector3 p = transform.position + Vector3.up * .6f; foreach (var c in GetComponentsInChildren<Collider>()) c.enabled = false; if (popped != null) popped();
+            if (target) { FX.Dust(p, 8, 1.3f); FX.Explosion(p, 1.1f, null); AudioMan.Play("crash", p, .6f, 1.5f); if (Application.isPlaying) Destroy(gameObject); else DestroyImmediate(gameObject); return; }
             if (depot) { FX.Explosion(p, 11, "explosion_big"); Explode.Damage(p, 11, 45, 10, by, null, "Fuel depot"); GameManager.I.enc.DepotDown(this); } else if (explosive) { FX.Explosion(p, 7.5f); Explode.Damage(p, 8, 34, 9, by, null, "Barrel"); } else { FX.Dust(p, 10, 1.6f); FX.Explosion(p, 1.2f, null); AudioMan.Play("crash", p, .5f, 1.3f); }
             Destroy(gameObject);
         }
-        void OnCollisionEnter(Collision c) { if (c.rigidbody && c.relativeVelocity.magnitude > 5) Hit(depot ? 25 : explosive ? 4 : 99, c.rigidbody.GetComponent<Vehicle>()); }
+        void OnCollisionEnter(Collision c)
+        {
+            if (!c.rigidbody) return; float s = c.relativeVelocity.magnitude; var v = c.rigidbody.GetComponent<Vehicle>();
+            if (GetComponent<Rigidbody>()) { if (v ? !explosive && s < 13 : s < 14) return; } // loose ones get knocked about first; only a hard hit breaks them
+            if (s > 5) Hit(depot ? 25 : explosive ? 4 : 99, v);
+        }
     }
 
     public enum PickupKind { Weapon, Health, Turbo, Mines, Tire }
@@ -258,7 +265,7 @@ namespace CrashCrew
         Vehicle owner; int index; float next; Transform gun;
         public static void Create(Vehicle v, int i)
         {
-            var go = new GameObject("Drone"); go.transform.position = v.transform.position + Vector3.up * 4; var d = go.AddComponent<Drone>(); d.owner = v; d.index = i; var body = Assets.Surface("metal", new Color(.95f, .62f, .15f), .4f, .2f);
+            var go = new GameObject("Drone"); go.transform.position = v.transform.position + Vector3.up * 4; var d = go.AddComponent<Drone>(); Highlights.Track(go.transform); d.owner = v; d.index = i; var body = Assets.Surface("metal", new Color(.95f, .62f, .15f), .4f, .2f);
             Geo.Obj("b", Geo.Cylinder(.5f, .28f, 8, .3f), body, go.transform, Vector3.zero, Quaternion.identity); Geo.Obj("e", Geo.Cylinder(.16f, .2f, 8), Assets.Surface("", new Color(.3f, .8f, 1), 0, 0, 4), go.transform, Vector3.up * .2f, Quaternion.identity); d.gun = Geo.Obj("g", Geo.Box(new Vector3(.14f, .14f, .9f)), Assets.Surface("metal", new Color(.2f, .22f, .25f)), go.transform, Vector3.down * .15f, Quaternion.identity).transform;
         }
         void Update()

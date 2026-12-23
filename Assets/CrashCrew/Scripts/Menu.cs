@@ -19,10 +19,20 @@ namespace CrashCrew
         }
         GameManager G { get { return GameManager.I; } }
 
+        /// <summary>True on pages that show the car on its turntable; every other menu page has the live derby behind it.</summary>
+        [NonSerialized] public bool showroom;
         RectTransform New(Action onBack, float dim = 0)
         {
-            if (page) Destroy(page.gameObject); canvas.gameObject.SetActive(true); page = Kit.Fill(canvas.transform, "Page"); first = null; back = onBack; lastSel = null;
+            showroom = false; if (page) Destroy(page.gameObject); canvas.gameObject.SetActive(true); page = Kit.Fill(canvas.transform, "Page"); first = null; back = onBack; lastSel = null;
             if (dim > 0) { var i = Kit.Fill(page, "Dim").gameObject.AddComponent<Image>(); i.color = new Color(.025f, .051f, .09f, Mathf.Min(.95f, dim + .12f)); } return page;
+        }
+        static Sprite shadeSprite;
+        /// <summary>A horizontal fade, solid on the left and gone by the right edge: one texture, filtered, so there are no steps.</summary>
+        static Sprite Shade()
+        {
+            if (shadeSprite) return shadeSprite; const int W = 256; var t = new Texture2D(W, 1, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear, name = "Menu shade" }; var px = new Color32[W];
+            for (int x = 0; x < W; x++) { float u = x / (W - 1f), a = 1 - Mathf.SmoothStep(0, 1, Mathf.InverseLerp(.38f, 1, u)); px[x] = new Color32(255, 255, 255, (byte)Mathf.RoundToInt(a * 255)); }
+            t.SetPixels32(px); t.Apply(false, true); shadeSprite = Sprite.Create(t, new Rect(0, 0, W, 1), new Vector2(.5f, .5f), 100); return shadeSprite;
         }
         void Focus(Button b) { first = b; if (EventSystem.current) { EventSystem.current.SetSelectedGameObject(null); EventSystem.current.SetSelectedGameObject(b.gameObject); } }
         public void Hide() { if (page) Destroy(page.gameObject); page = null; canvas.gameObject.SetActive(false); back = null; if (EventSystem.current) EventSystem.current.SetSelectedGameObject(null); }
@@ -68,17 +78,18 @@ namespace CrashCrew
 
         public void Main()
         {
-            New(null); ChromeBadge(); for (int i = 0; i < 2; i++) Kit.Txt(page, i == 0 ? "CRASH" : "CREW", 190, Kit.Paper, Kit.TL, new Vector2(104, -40 - i * 200), new Vector2(900, 230), TextAnchor.MiddleLeft, true, true); Kit.Img(page, null, Kit.Amber, Kit.TL, new Vector2(112, -470), new Vector2(430, 10));
+            New(null); var shade = Kit.Img(page, null, new Color(.01f, .02f, .04f, .78f), Kit.TL, Vector2.zero, new Vector2(1150, 1080)); shade.sprite = Shade(); shade.raycastTarget = false; /* one smooth fade behind the menu text; the derby stays bright on the right */ ChromeBadge(); for (int i = 0; i < 2; i++) Kit.Txt(page, i == 0 ? "CRASH" : "CREW", 190, Kit.Paper, Kit.TL, new Vector2(104, -40 - i * 200), new Vector2(900, 230), TextAnchor.MiddleLeft, true, true); Kit.Img(page, null, Kit.Amber, Kit.TL, new Vector2(112, -470), new Vector2(430, 10));
             var saved = RunState.Load(); float y = -510; Button B(string s, Action a, bool p = false) { var b = Kit.Btn(page, s, Kit.TL, new Vector2(110, y), new Vector2(430, 57), a, p, 31, TextAnchor.MiddleLeft); y -= 63; return b; }
-            Button f = null; if (saved != null) f = B("CONTINUE   Act " + (saved.act + 1) + ", stop " + (saved.row + 2), G.Continue, true); var n = B("NEW RUN", CarSelect, saved == null); B("CO-OP RUN", CoopJoin); B("DEATHMATCH", MatchSetup); B("DAILY RUN", () => { G.heat = 0; G.NewRun(int.Parse(DateTime.UtcNow.ToString("yyyyMMdd")), true); }); B("ARSENAL", Arsenal); B("CONTROLS", () => Controls(Main)); B("SETTINGS", () => Settings(Main)); B("QUIT", Application.Quit); Focus(f ? f : n);
+            Button f = null; if (saved != null) f = B(saved.finale ? "CONTINUE   Final boss" : "CONTINUE   Act " + (saved.act + 1) + ", stop " + (saved.row + 2), G.Continue, true); var n = B("NEW RUN", CarSelect, saved == null); if (!Application.isMobilePlatform) B("CO-OP RUN", CoopJoin); /* one screen, one phone: co-op stays on PC */ B("DEATHMATCH", MatchSetup); B("DAILY RUN", () => { G.heat = 0; G.NewRun(int.Parse(DateTime.UtcNow.ToString("yyyyMMdd")), true); }); B("ARSENAL", Arsenal); B("CONTROLS", () => Controls(Main)); B("SETTINGS", () => Settings(Main)); B("QUIT", Application.Quit); Focus(f ? f : n);
+            Kit.Btn(page, "WATCH INTRO", Kit.TL, new Vector2(560, -510), new Vector2(240, 57), () => Intro.Play(G.ShowMenu), false, 26);
             int best = PlayerPrefs.GetInt("best", 0); if (best > 0) Kit.Txt(page, "Best run: act " + (best / RunState.Rows + 1) + ", stop " + (best % RunState.Rows + 1), 28, Kit.Paper, Kit.TL, new Vector2(114, y - 2), new Vector2(600, 40), TextAnchor.MiddleLeft, false, true);
         }
 
         /// <summary>Deathmatch options. The chosen car turns on the stand behind them.</summary>
         public void MatchSetup()
         {
-            New(Main); ChromeBadge(); Header("DEATHMATCH", "Every weapon is on the floor. Last one rolling wins."); int Wrap(int v, int n) { return (v % n + n) % n; }
-            var f = Option(-270, "Car", () => GameTuning.I.vehicles[G.car].name, s => { do G.car = Wrap(G.car + s, 6); while (!GameManager.Unlocked(G.car)); G.paint = PlayerPrefs.GetInt("paint" + G.car, G.car); G.ShowCar(); });
+            New(Main); showroom = true; ChromeBadge(); Header("DEATHMATCH", "Every weapon is on the floor. Last one rolling wins."); int Wrap(int v, int n) { return (v % n + n) % n; }
+            var f = Option(-270, "Car", () => GameTuning.I.vehicles[G.car].name, s => { do G.car = Wrap(G.car + s, GameTuning.I.vehicles.Length); while (!GameManager.Unlocked(G.car)); G.paint = PlayerPrefs.GetInt("paint" + G.car, GameTuning.StartPaint(G.car)); G.ShowCar(); });
             Option(-360, "Arena", () => Arena.Names[G.matchArena], s => G.matchArena = Wrap(G.matchArena + s, Arena.ValeFound ? 5 : 4)); Option(-450, "Rules", () => G.matchTeams ? "TWO TEAMS" : "FREE FOR ALL", s => G.matchTeams = !G.matchTeams); Option(-540, "Cars", () => G.matchCars.ToString(), s => G.matchCars = 4 + Wrap((G.matchCars - 4) / 2 + s, 3) * 2); Option(-630, "Rivals", () => GameManager.Skill[G.matchSkill], s => G.matchSkill = Wrap(G.matchSkill + s, 3));
             var go = Kit.Btn(page, "START", Kit.TL, new Vector2(110, -760), new Vector2(402, 78), G.StartMatch, true, 38); Kit.Btn(page, "BACK", Kit.TL, new Vector2(524, -760), new Vector2(200, 78), Main); Focus(go);
         }
@@ -92,13 +103,13 @@ namespace CrashCrew
                 var s = G.roster[i]; float y = -286 - i * 56; Kit.Img(page, null, s.you ? new Color(.976f, .675f, .075f, .28f) : new Color(1, 1, 1, i % 2 == 0 ? .06f : .02f), Kit.TL, new Vector2(104, y), new Vector2(1180, 54)); var tint = G.matchTeams ? (s.team == 0 ? Kit.Green : Kit.Red) : Kit.Paper;
                 string[] t = { s.place == 1 && !win ? "-" : s.place.ToString(), s.name, s.car, s.kills.ToString(), Mathf.RoundToInt(s.damage).ToString() }; for (int c = 0; c < 5; c++) Kit.Txt(page, t[c], 32, c == 1 ? tint : Kit.Paper, Kit.TL, new Vector2(x[c], y), new Vector2(380, 54));
             }
-            NewGuns(1310, -286); Focus(Kit.Btn(page, "REMATCH", Kit.TL, new Vector2(110, -790), new Vector2(360, 78), G.StartMatch, true)); Kit.Btn(page, "CHANGE SETUP", Kit.TL, new Vector2(486, -790), new Vector2(360, 78), () => { G.ShowMenu(); MatchSetup(); }); Kit.Btn(page, "MAIN MENU", Kit.TL, new Vector2(862, -790), new Vector2(360, 78), G.ShowMenu);
+            NewGuns(1310, -286); Focus(Kit.Btn(page, "REMATCH", Kit.TL, new Vector2(110, -790), new Vector2(360, 78), G.StartMatch, true)); Kit.Btn(page, "CHANGE SETUP", Kit.TL, new Vector2(486, -790), new Vector2(360, 78), () => { G.ShowMenu(); MatchSetup(); }); Kit.Btn(page, "MAIN MENU", Kit.TL, new Vector2(862, -790), new Vector2(360, 78), G.ShowMenu); if (Highlights.Count > 0) Kit.Btn(page, "WATCH HIGHLIGHTS", Kit.TL, new Vector2(1238, -790), new Vector2(420, 78), () => Highlights.Reel(() => MatchResults(win)));
         }
 
         void CarSelect()
         {
-            New(Main); ChromeBadge(); int c = G.car; var d = GameTuning.I.vehicles[c]; bool own = GameManager.Unlocked(c); Kit.Img(page, "Tex/ui_panel", new Color(.025f, .051f, .09f, .9f), Kit.TL, new Vector2(70, -50), new Vector2(760, 982)); Header(d.name, d.role + "   ·   Starts with: " + GameTuning.I.weapons[Career.Starter(c)].name); if (Career.Exotics().Count > 0) Kit.Btn(page, "SWAP GUN", Kit.TL, new Vector2(566, -226), new Vector2(250, 58), () => { Career.NextStarter(c); G.ShowCar(); CarSelect(); }, false, 25);
-            bool dl = GameManager.MyKit(c) >= 0; Kit.Btn(page, dl ? "BODY: DEADLOCK" : "BODY: ORIGINAL", Kit.TL, new Vector2(566, -92), new Vector2(250, 58), () => { PlayerPrefs.SetInt("kit" + c, dl ? 0 : 1); G.ShowCar(); CarSelect(); }, false, 25); Kit.Txt(page, d.blurb, 32, Kit.Paper, Kit.TL, new Vector2(114, -232), new Vector2(Career.Exotics().Count > 0 ? 430 : 620, 90), TextAnchor.UpperLeft, false, true); float y = -345;
+            New(Main); showroom = true; ChromeBadge(); int c = G.car; var d = GameTuning.I.vehicles[c]; bool own = GameManager.Unlocked(c); Kit.Img(page, "Tex/ui_panel", new Color(.025f, .051f, .09f, .9f), Kit.TL, new Vector2(70, -50), new Vector2(760, 982)); Header(d.name, d.role + "   ·   Starts with: " + GameTuning.I.weapons[Career.Starter(c)].name); if (Career.Exotics().Count > 0) Kit.Btn(page, "SWAP GUN", Kit.TL, new Vector2(566, -226), new Vector2(250, 58), () => { Career.NextStarter(c); G.ShowCar(); CarSelect(); }, false, 25);
+            bool dl = GameManager.MyKit(c) >= 0; if (c < PackModel.Kit.Length) Kit.Btn(page, dl ? "BODY: DEADLOCK" : "BODY: ORIGINAL", Kit.TL, new Vector2(566, -92), new Vector2(250, 58), () => { PlayerPrefs.SetInt("kit" + c, dl ? 0 : 1); G.ShowCar(); CarSelect(); }, false, 25); Kit.Txt(page, d.blurb, 32, Kit.Paper, Kit.TL, new Vector2(114, -232), new Vector2(Career.Exotics().Count > 0 ? 430 : 620, 90), TextAnchor.UpperLeft, false, true); float y = -345; if (d.perkText != "") { Kit.Txt(page, d.perkText, 23, Kit.Amber, Kit.TL, new Vector2(114, y + 8), new Vector2(680, 60), TextAnchor.UpperLeft, false, false); y -= 52; }
             void Stat(string n, float v) { Kit.Txt(page, n, 28, Kit.Paper, Kit.TL, new Vector2(114, y), new Vector2(170, 34), TextAnchor.MiddleLeft, false, true); Kit.Img(page, null, new Color(0, 0, 0, .55f), Kit.TL, new Vector2(290, y - 8), new Vector2(400, 18)); Kit.Img(page, null, Kit.Amber, Kit.TL, new Vector2(290, y - 8), new Vector2(400 * Mathf.Clamp01(v), 18)); y -= 46; }
             Stat("Armor", d.armor / 330); Stat("Speed", (d.topSpeed - 20) / 24); Stat("Handling", (d.turn - 1.2f) / 1.9f); Stat("Ramming", d.ram * Mathf.Sqrt(d.mass / 1500) / 2.5f);
             y -= 20; Kit.Txt(page, "Paint", 28, Kit.Paper, Kit.TL, new Vector2(114, y), new Vector2(170, 44), TextAnchor.MiddleLeft, false, true); Button sel = null;
@@ -109,9 +120,9 @@ namespace CrashCrew
             }
             var mark = Kit.Img(page, null, Kit.Paper, Kit.TL, new Vector2(290 + G.paint * 50 + 10, y - 50), new Vector2(24, 5)); mark.name = "PaintMark"; y -= 96;
             // car strip
-            for (int i = 0; i < 6; i++)
+            for (int i = 0; i < GameTuning.I.vehicles.Length; i++)
             {
-                int k = i; bool u = GameManager.Unlocked(i); var b = Kit.Btn(page, "", Kit.TL, new Vector2(110 + i % 3 * 206, y - i / 3 * 112), new Vector2(196, 104), () => { G.car = k; G.paint = PlayerPrefs.GetInt("paint" + k, k); G.ShowCar(); CarSelect(); }); var ic = Kit.Img(b.transform, "Icons/car_" + i, u ? Color.white : new Color(.1f, .1f, .12f, .9f), Kit.CC, Vector2.zero, new Vector2(150, 94)); if (!u) Kit.Txt(b.transform, GameTuning.I.vehicles[i].unlockCost + " CHROME", 24, Kit.Amber, Kit.BC, new Vector2(0, 4), new Vector2(180, 28), TextAnchor.MiddleCenter, true, true); if (i == c) { Kit.Img(b.transform, null, Kit.Amber, Kit.BC, new Vector2(0, -2), new Vector2(150, 6)); sel = b; }
+                int k = i; bool u = GameManager.Unlocked(i); var b = Kit.Btn(page, "", Kit.TL, new Vector2(110 + i % 5 * 124, y - i / 5 * 112), new Vector2(118, 104), () => { G.car = k; G.paint = PlayerPrefs.GetInt("paint" + k, GameTuning.StartPaint(k)); G.ShowCar(); CarSelect(); }); var ic = Kit.Img(b.transform, "Icons/car_" + i, u ? Color.white : new Color(.1f, .1f, .12f, .9f), Kit.CC, Vector2.zero, new Vector2(112, 70)); if (!u) Kit.Txt(b.transform, GameTuning.I.vehicles[i].unlockCost + " CHROME", 19, Kit.Amber, Kit.BC, new Vector2(0, 4), new Vector2(116, 24), TextAnchor.MiddleCenter, true, true); if (i == c) { Kit.Img(b.transform, null, Kit.Amber, Kit.BC, new Vector2(0, -2), new Vector2(150, 6)); sel = b; }
             }
             y -= 250; Button go = null; int mh = GameManager.MaxHeat; G.heat = Mathf.Min(G.heat, mh);
             if (mh > 0) { Text ht = null; ht = Kit.Txt(page, "", 26, Kit.Paper, Kit.TL, new Vector2(114, y), new Vector2(330, 40), TextAnchor.MiddleLeft, false, true); void Show() { ht.text = "Heat " + G.heat + (G.heat > 0 ? ": tougher gang, +" + G.heat * 20 + "% chrome" : ": normal"); } Show(); Kit.Btn(page, "<", Kit.TL, new Vector2(560, y), new Vector2(60, 40), () => { G.heat = Mathf.Max(0, G.heat - 1); Show(); }, false, 26); Kit.Btn(page, ">", Kit.TL, new Vector2(630, y), new Vector2(60, 40), () => { G.heat = Mathf.Min(mh, G.heat + 1); Show(); }, false, 26); }
@@ -126,8 +137,8 @@ namespace CrashCrew
             Kit.Btn(page, "<", Kit.TL, new Vector2(390, y), new Vector2(70, 70), () => { step(-1); t.text = val(); }); Kit.Btn(page, ">", Kit.TL, new Vector2(880, y), new Vector2(70, 70), () => { step(1); t.text = val(); }); return b;
         }
         // ---- run screens
-        static readonly string[] Icon = { "fight", "elite", "event", "shop", "repair", "crate", "boss" }; static readonly string[] TypeName = { "Fight", "Elite fight", "Unknown", "Scrapyard shop", "Repair bay", "Supply crate", "BOSS" };
-        static Color NodeTint(NodeType t) { return t == NodeType.Fight ? Kit.Paper : t == NodeType.Elite ? new Color(1, .35f, .85f) : t == NodeType.Boss ? Kit.Red : t == NodeType.Event ? Kit.Blue : t == NodeType.Shop ? Kit.Amber : t == NodeType.Repair ? Kit.Green : new Color(1, .6f, .25f); }
+        static readonly string[] Icon = { "fight", "elite", "event", "shop", "repair", "crate", "boss", "range" }; static readonly string[] TypeName = { "Fight", "Elite fight", "Unknown", "Scrapyard shop", "Repair bay", "Supply crate", "BOSS", "Target range: smash every target in time for a rare prize" };
+        static Color NodeTint(NodeType t) { return t == NodeType.Range ? new Color(.35f, 1, .92f) : t == NodeType.Fight ? Kit.Paper : t == NodeType.Elite ? new Color(1, .35f, .85f) : t == NodeType.Boss ? Kit.Red : t == NodeType.Event ? Kit.Blue : t == NodeType.Shop ? Kit.Amber : t == NodeType.Repair ? Kit.Green : new Color(1, .6f, .25f); }
 
         /// <summary>Bottom strip shared by every run screen: armor, scrap, weapons and upgrades.</summary>
         void RunStrip()
@@ -176,6 +187,15 @@ namespace CrashCrew
             int cost = 15 + r.rerolls * 15; var re = Kit.Btn(page, "REROLL: " + cost + " SCRAP", Kit.BC, new Vector2(-180, 170), new Vector2(340, 60), () => { r.scrap -= cost; r.rerolls++; Reward(title, sub, luck); }, false, 28); re.interactable = r.scrap >= cost; Kit.Btn(page, "SKIP: +20 SCRAP", Kit.BC, new Vector2(180, 170), new Vector2(340, 60), () => { r.scrap += 20; G.Leave(); }, false, 28);
         }
 
+        /// <summary>A single prize already fitted: the card pops up with one button to drive on.</summary>
+        public void Prize(string title, string sub, Offer o)
+        {
+            New(null, .78f); Header(title, sub); RunStrip(); AudioMan.UI("win");
+            if (o == null) { Kit.Txt(page, "Every upgrade is maxed out. Take 60 scrap instead.", 40, Kit.Paper, Kit.CC, Vector2.zero, new Vector2(1200, 100), TextAnchor.MiddleCenter); Focus(Kit.Btn(page, "DRIVE ON", Kit.BC, new Vector2(0, 170), new Vector2(400, 70), G.Leave, true)); return; }
+            var c = Card(o, new Vector2(0, -4), G.Leave); c.gameObject.AddComponent<Pulse>(); Kit.Txt(page, "TARGET RANGE PRIZE", 34, Kit.Amber, Kit.CC, new Vector2(0, 270), new Vector2(800, 50), TextAnchor.MiddleCenter, true);
+            Focus(Kit.Btn(page, "BOLT IT ON", Kit.BC, new Vector2(0, 170), new Vector2(400, 70), G.Leave, true));
+        }
+
         List<Offer> stock; bool patched;
         public void Shop() { stock = G.run.Offers(4, 500, .12f, true); patched = false; ShopPage(); }
         void ShopPage()
@@ -196,6 +216,7 @@ namespace CrashCrew
             New(null, .8f); var r = G.run; Header(e.title); RunStrip(); Kit.Txt(page, e.text, 38, Kit.Paper, Kit.TL, new Vector2(114, -210), new Vector2(1150, 170), TextAnchor.UpperLeft); float y = -410; Button f = null;
             foreach (var c in e.choices) { var k = c; var b = Kit.Btn(page, c.label, Kit.TL, new Vector2(110, y), new Vector2(1000, 78), () => Outcome(e.title, k.act(r, r.Rng(700))), false, 32, TextAnchor.MiddleLeft); b.interactable = c.can == null || c.can(r); if (b.interactable && f == null) f = b; y -= 92; } Focus(f);
         }
+        public void Result(string title, string text) { Outcome(title, text); }
         void Outcome(string title, string text) { New(null, .8f); Header(title); RunStrip(); Kit.Txt(page, text, 40, Kit.Paper, Kit.TL, new Vector2(114, -210), new Vector2(1150, 220), TextAnchor.UpperLeft); Focus(Kit.Btn(page, "DRIVE ON", Kit.TL, new Vector2(110, -450), new Vector2(400, 78), G.Leave, true)); }
 
         /// <summary>Every unlockable gun, what it does and how close you are.</summary>
@@ -215,7 +236,7 @@ namespace CrashCrew
 
         void Controls(Action b)
         {
-            New(b, .72f); Header("CONTROLS"); string[,] r = { { "Drive / steer", "WASD or arrows", "RT, LT / left stick" }, { "Machine gun", "Left click or J", "RB" }, { "Man the roof gun", "Hold right click or K", "Hold LB" }, { "Aim and fire roof gun", "Mouse, left click", "Right stick, RB" }, { "Fire it while driving (deathmatch)", "V or side mouse button", "D-pad up" }, { "Change weapon", "Q, E, wheel or 1-9", "D-pad left / right" }, { "Drop mine", "F", "Y" }, { "Turbo", "Left shift", "A" }, { "Drift", "Space", "X" }, { "Jump, or flip back over", "C", "B" }, { "Look back", "R or middle click", "Right stick click" }, { "Pause", "Esc", "Start" } };
+            New(b, .72f); Header("CONTROLS"); string[,] r = { { "Drive / steer", "WASD or arrows", "RT, LT / left stick" }, { "Machine gun", "Left click or J", "RB" }, { "Man the roof gun", "Hold right click or K", "Hold LB" }, { "Aim and fire roof gun", "Mouse, left click", "Right stick, RB" }, { "Fire it while driving (deathmatch)", "V or side mouse button", "D-pad up" }, { "Change weapon", "Q, E, wheel or 1-9", "D-pad left / right" }, { "Drop mine", "F", "Y" }, { "Turbo", "Left shift", "A" }, { "Drift, let go to boost", "Space", "X" }, { "Jump, again in air to flip", "C", "B" }, { "Look back", "R or middle click", "Right stick click" }, { "Pause", "Esc", "Start" } };
             Kit.Txt(page, "Keyboard and mouse", 28, Kit.Amber, Kit.TL, new Vector2(520, -200), new Vector2(480, 40)); Kit.Txt(page, "Gamepad", 28, Kit.Amber, Kit.TL, new Vector2(1000, -200), new Vector2(480, 40));
             for (int i = 0; i < 12; i++) { float y = -240 - i * 47; Kit.Img(page, null, new Color(1, 1, 1, i % 2 == 0 ? .05f : 0), Kit.TL, new Vector2(100, y), new Vector2(1320, 47)); Kit.Txt(page, r[i, 0], 32, Kit.Paper, Kit.TL, new Vector2(120, y), new Vector2(380, 54)); Kit.Txt(page, r[i, 1], 32, Kit.Paper, Kit.TL, new Vector2(520, y), new Vector2(460, 54)); Kit.Txt(page, r[i, 2], 32, Kit.Paper, Kit.TL, new Vector2(1000, y), new Vector2(460, 54)); }
             Kit.Txt(page, "Ram with your nose: the plow or spikes hurt most at full speed. You can keep driving while you aim the roof gun.", 28, Kit.Dim, Kit.TL, new Vector2(114, -808), new Vector2(1400, 40)); Focus(Kit.Btn(page, "BACK", Kit.TL, new Vector2(110, -880), new Vector2(300, 78), b));
@@ -235,9 +256,10 @@ namespace CrashCrew
 
         public void Results(bool win, string by)
         {
-            New(G.ShowMenu, .78f); var r = G.run; Header(win ? "THE ROAD IS YOURS" : "RUN OVER", win ? "All three bosses wrecked." + (r.heat < 5 ? " Heat " + (r.heat + 1) + " unlocked." : "") : "Act " + (r.act + 1) + ", stop " + (Mathf.Max(0, r.row) + 1) + ". Taken out by " + by + "."); ChromeBadge(); RunStrip();
+            New(G.ShowMenu, .78f); var r = G.run; Header(win ? "THE ROAD IS YOURS" : "RUN OVER", win ? "All three bosses wrecked, and Magnus Vance's mech with them." + (r.heat < 5 ? " Heat " + (r.heat + 1) + " unlocked." : "") : (r.finale ? "Final boss" : "Act " + (r.act + 1) + ", stop " + (Mathf.Max(0, r.row) + 1)) + ". Taken out by " + by + "."); ChromeBadge(); RunStrip();
             string[] a = { "Rivals wrecked", r.kills.ToString(), "Fights won", r.fights.ToString(), "Time driving", Mathf.FloorToInt(r.time / 60) + ":" + Mathf.FloorToInt(r.time % 60).ToString("00"), "Chrome earned", "+" + G.chromeEarned }; for (int i = 0; i < 4; i++) { Kit.Txt(page, a[i * 2], 36, Kit.Dim, Kit.TL, new Vector2(114, -260 - i * 60), new Vector2(340, 56)); Kit.Txt(page, a[i * 2 + 1], 48, i == 3 ? Kit.Amber : Kit.Paper, Kit.TL, new Vector2(460, -260 - i * 60), new Vector2(340, 56), TextAnchor.MiddleLeft, true); }
             NewGuns(860, -260); Focus(Kit.Btn(page, "NEW RUN", Kit.TL, new Vector2(110, -540), new Vector2(430, 78), () => { G.ShowMenu(); CarSelect(); }, true)); Kit.Btn(page, "MAIN MENU", Kit.TL, new Vector2(110, -632), new Vector2(430, 78), G.ShowMenu);
+            if (Highlights.Count > 0) Kit.Btn(page, "WATCH HIGHLIGHTS", Kit.TL, new Vector2(110, -724), new Vector2(430, 78), () => Highlights.Reel(() => Results(win, by)));
         }
     }
 

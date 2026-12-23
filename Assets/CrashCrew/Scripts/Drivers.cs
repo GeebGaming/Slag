@@ -11,12 +11,12 @@ namespace CrashCrew
         static Mouse M { get { return Coop.DriverKeys ? Mouse.current : null; } }
         static bool K(Key k) { if (!Coop.DriverKeys) return false; var kb = Keyboard.current; return kb != null && kb[k].isPressed; }
         static bool KD(Key k) { if (!Coop.DriverKeys) return false; var kb = Keyboard.current; return kb != null && kb[k].wasPressedThisFrame; }
-        public static float Throttle { get { float v = (K(Key.W) || K(Key.UpArrow) ? 1 : 0) - (K(Key.S) || K(Key.DownArrow) ? 1 : 0); if (Pad != null) v += Pad.rightTrigger.ReadValue() - Pad.leftTrigger.ReadValue(); return Mathf.Clamp(v, -1, 1); } }
-        public static float Steer { get { float v = (K(Key.D) || K(Key.RightArrow) ? 1 : 0) - (K(Key.A) || K(Key.LeftArrow) ? 1 : 0); if (Pad != null) { float x = Pad.leftStick.x.ReadValue(); v += Mathf.Sign(x) * x * x * .4f + x * .6f; } return Mathf.Clamp(v, -1, 1); } }
-        public static bool Drift { get { return K(Key.Space) || Pad != null && Pad.buttonWest.isPressed; } }
-        public static bool Turbo { get { return K(Key.LeftShift) || Pad != null && Pad.buttonSouth.isPressed; } }
-        public static bool Jump { get { return K(Key.C) || Pad != null && Pad.buttonEast.isPressed; } }
-        public static bool Gun { get { return M != null && M.leftButton.isPressed || K(Key.J) || Pad != null && Pad.rightShoulder.isPressed; } }
+        public static float Throttle { get { float v = (K(Key.W) || K(Key.UpArrow) ? 1 : 0) - (K(Key.S) || K(Key.DownArrow) ? 1 : 0); if (Pad != null) v += Pad.rightTrigger.ReadValue() - Pad.leftTrigger.ReadValue(); v += TouchControls.Throttle; return Mathf.Clamp(v, -1, 1); } }
+        public static float Steer { get { float v = (K(Key.D) || K(Key.RightArrow) ? 1 : 0) - (K(Key.A) || K(Key.LeftArrow) ? 1 : 0); if (Pad != null) { float x = Pad.leftStick.x.ReadValue(); v += Mathf.Sign(x) * x * x * .4f + x * .6f; } v += TouchControls.Steer; return Mathf.Clamp(v, -1, 1); } }
+        public static bool Drift { get { return TouchControls.Held(TouchControls.Btn.Drift) || K(Key.Space) || Pad != null && Pad.buttonWest.isPressed; } }
+        public static bool Turbo { get { return TouchControls.Held(TouchControls.Btn.Turbo) || K(Key.LeftShift) || Pad != null && Pad.buttonSouth.isPressed; } }
+        public static bool Jump { get { return TouchControls.Held(TouchControls.Btn.Jump) || K(Key.C) || Pad != null && Pad.buttonEast.isPressed; } }
+        public static bool Gun { get { return TouchControls.Held(TouchControls.Btn.Fire) || M != null && M.leftButton.isPressed || K(Key.J) || Pad != null && Pad.rightShoulder.isPressed; } }
         public static bool Turret { get { return M != null && M.rightButton.isPressed || K(Key.K) || Pad != null && Pad.leftShoulder.isPressed; } }
         public static bool TurretDown { get { return KD(Key.K) || M != null && M.rightButton.wasPressedThisFrame || Pad != null && Pad.leftShoulder.wasPressedThisFrame; } }
         public static float AimSpeed { get { return PlayerPrefs.GetFloat("aim", 1); } set { PlayerPrefs.SetFloat("aim", value); } }
@@ -32,16 +32,17 @@ namespace CrashCrew
                 a *= AimSpeed; if (InvertY) a.y = -a.y; return a;
             }
         }
-        public static bool Special { get { return K(Key.V) || M != null && (M.backButton.isPressed || M.forwardButton.isPressed) || Pad != null && Pad.dpad.up.isPressed; } }
-        public static bool MineDown { get { return KD(Key.F) || KD(Key.L) || Pad != null && Pad.buttonNorth.wasPressedThisFrame; } }
+        public static bool Special { get { return TouchControls.Held(TouchControls.Btn.Roof) || K(Key.V) || M != null && (M.backButton.isPressed || M.forwardButton.isPressed) || Pad != null && Pad.dpad.up.isPressed; } }
+        public static bool PredatorDown { get { return TouchControls.Down(TouchControls.Btn.Missile) || KD(Key.G) || Pad != null && Pad.dpad.down.wasPressedThisFrame; } }
+        public static bool MineDown { get { return TouchControls.Down(TouchControls.Btn.Mine) || KD(Key.F) || KD(Key.L) || Pad != null && Pad.buttonNorth.wasPressedThisFrame; } }
         public static bool LookBack { get { return K(Key.R) || M != null && M.middleButton.isPressed || Pad != null && Pad.rightStickButton.isPressed; } }
-        public static bool PauseDown { get { if (Coop.Active) { if (Keyboard.current != null && Keyboard.current[Key.Escape].wasPressedThisFrame) return true; foreach (var p in Gamepad.all) if (p.startButton.wasPressedThisFrame) return true; return false; } return KD(Key.Escape) || Pad != null && Pad.startButton.wasPressedThisFrame; } }
+        public static bool PauseDown { get { if (TouchControls.Down(TouchControls.Btn.Pause)) return true; if (Coop.Active) { if (Keyboard.current != null && Keyboard.current[Key.Escape].wasPressedThisFrame) return true; foreach (var p in Gamepad.all) if (p.startButton.wasPressedThisFrame) return true; return false; } return KD(Key.Escape) || Pad != null && Pad.startButton.wasPressedThisFrame; } }
         public static bool BackDown { get { return KD(Key.Escape) || Pad != null && Pad.buttonEast.wasPressedThisFrame; } }
         public static int Cycle
         {
             get
             {
-                int c = 0; if (KD(Key.E)) c++; if (KD(Key.Q)) c--; if (M != null) { float s = M.scroll.y.ReadValue(); if (s > .1f) c--; else if (s < -.1f) c++; }
+                int c = 0; if (TouchControls.Down(TouchControls.Btn.Swap)) c++; if (KD(Key.E)) c++; if (KD(Key.Q)) c--; if (M != null) { float s = M.scroll.y.ReadValue(); if (s > .1f) c--; else if (s < -.1f) c++; }
                 if (Pad != null) { if (Pad.dpad.right.wasPressedThisFrame) c++; if (Pad.dpad.left.wasPressedThisFrame) c--; }
                 return c;
             }
@@ -62,11 +63,13 @@ namespace CrashCrew
         {
             bool live = GameManager.I.Fighting && v.Alive && Time.timeScale > 0;
             if (!live) { if (Time.timeScale > 0) { v.manned = want = false; Mark(false); } v.car.cmd = default; v.fireMg = false; return; }
+            if (Predator.Live && Predator.Live.owner == v) { v.car.cmd = default; v.fireMg = false; v.manned = want = false; v.Trigger(false); return; } // flying the missile: nobody at the wheel
+            if (GameInput.PredatorDown && Predator.Fire(v)) { v.car.cmd = default; return; }
             steer = Mathf.MoveTowards(steer, GameInput.Steer, Time.deltaTime * (Mathf.Abs(GameInput.Steer) < .1f ? 9 : 6));
             v.car.cmd = new DriveCommand { throttle = GameInput.Throttle, steer = steer, drift = GameInput.Drift, turbo = GameInput.Turbo, jump = GameInput.Jump };
             // in co-op the shared screen stays on the van, and a gunner may have taken the roof gun
             bool coop = Coop.Active, roofMine = Coop.Roof == null; if (coop) v.manned = want = false; else Turret();
-            v.fireMg = GameInput.Gun && !v.manned; if (roofMine && (v.manned ? GameInput.Gun : GameInput.Special && (GameManager.I.match || GameTuning.I.quickFireInRuns || coop))) v.FireSpecial(); if (GameInput.MineDown) v.DropMine();
+            v.fireMg = GameInput.Gun && !v.manned; if (roofMine) v.Trigger(v.manned ? GameInput.Gun : GameInput.Special && (GameManager.I.match || GameTuning.I.quickFireInRuns || coop || TouchControls.On)); if (GameInput.MineDown) v.DropMine();
             if (!roofMine) return; int c = GameInput.Cycle; if (c != 0) v.Cycle(c); int s = GameInput.Slot; if (s >= 0) for (int i = 0; i < GameTuning.Guns; i++) if (v.level[i] > 0 && s-- == 0) { v.Select(i); break; }
             if (ChaseCamera.I) ChaseCamera.I.lookBack = GameInput.LookBack && !v.manned;
             scan -= Time.deltaTime; if (scan <= 0) { scan = .08f; v.target = Find(v); }
@@ -138,20 +141,24 @@ namespace CrashCrew
         void Attack()
         {
             if (enemy == null) { goal = GameManager.I.arena.nav.Random(); return; }
+            if (v.car.walker) { goal = enemy.transform.position; return; } // straight at you; it stops at range by itself
             Vector3 to = enemy.transform.position - transform.position; float d = to.magnitude, near = kind != null ? kind.near : 12; var lead = enemy.transform.position + enemy.car.Body.linearVelocity * Mathf.Min(.8f, d / 40);
             if (Random.value < .07f) strafe = -strafe; if (near <= 0 || d > near * 1.7f) goal = lead; else goal = enemy.transform.position - to / d * near * .8f + Vector3.Cross(Vector3.up, to / d) * strafe * (near + 8);
         }
 
-        void Update()
+        void Update() { Tick(Time.deltaTime); }
+        /// <summary>One frame of driving; tests call it with their own time step.</summary>
+        public void Tick(float dt)
         {
-            if (v == null) return; if (!GameManager.I.Fighting || !v.Alive) { v.car.cmd = default; v.fireMg = false; return; }
-            float dt = Time.deltaTime; think -= dt; repath -= dt; if (think <= 0) { think = .3f + Random.value * .2f; Think(); }
+            if (v == null) return; if (!GameManager.I.Live || !v.Alive) { v.car.cmd = default; v.fireMg = false; return; }
+            think -= dt; repath -= dt; if (think <= 0) { think = .3f + Random.value * .2f; Think(); }
             var nav = GameManager.I.arena.nav; Vector3 pos = transform.position, aim = goal;
             if (repath <= 0) { repath = Random.Range(.6f, 1f); if (nav.Clear(pos, goal)) path.Clear(); else { nav.Path(pos, goal, path); wp = 0; } }
             if (path.Count > 0)
             {
                 while (wp < path.Count - 1 && Flat(path[wp] - pos) < 6.5f) wp++; int look = wp; for (int k = Mathf.Min(path.Count - 1, wp + 4); k > wp; k--) if (nav.Clear(pos, path[k])) { look = k; break; } aim = path[look];
             }
+            if (v.car.walker) { v.car.cmd = v.car.walker.Pilot(aim, enemy); if (pos.y < -8) v.car.Teleport(nav.Nearest(pos) + Vector3.up * 1.5f, transform.rotation); Shoot(dt); return; } // the mech walks: no reversing, circling or stuck-teleports
             if (aggression < .82f) { var dodge = Hazards.Avoid(pos, v.car.Body.linearVelocity); if (dodge != Vector3.zero) aim = pos + dodge * 16; }
             Vector3 l = transform.InverseTransformPoint(aim); float ang = Mathf.Atan2(l.x, l.z) * Mathf.Rad2Deg, dist = Flat(aim - pos), sp = v.car.ForwardSpeed; var c = new DriveCommand { steer = Mathf.Clamp(ang / 28f, -1, 1), throttle = 1 };
             foreach (var mine in Mine.All) { var ml = transform.InverseTransformPoint(mine.transform.position); if (ml.z > 0 && ml.z < 12 && Mathf.Abs(ml.x) < 3) c.steer += ml.x > 0 ? -.4f : .4f; }

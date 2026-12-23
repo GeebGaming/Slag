@@ -27,9 +27,9 @@ namespace CrashCrew
 
         void LateUpdate()
         {
-            var G = GameManager.I; var me = G ? G.player : null; var C = ChaseCamera.I; bool aim = me && me.manned && me.Alive && me.HasTurret && C && C.Cine < .02f; if (me) me.ShowSelf(!aim);
+            var G = GameManager.I; var me = G ? G.player : null; var C = ChaseCamera.I; bool aim = me && me.manned && me.Alive && me.HasTurret && C && C.Cine < .02f; if (me) me.ShowSelf(!(aim && C.Seat > .6f), !me.mods.Scoped); /* the car drops out once the camera is most of the way into the seat; a plain aim keeps the gun in view, a scope hides it */
             // without a scope upgrade manning the gun is a plain zoomed aim: normal picture, no screen, no lock-on
-            bool on = aim && me.mods.Scoped; if (on && !On) AudioMan.UI("lock", .35f); On = on; XRay = on && me.mods.xray > 0; vol.weight = XRay ? 1 : 0; feed.weight = on ? 1 : 0; if (!on) return;
+            bool on = aim && me.mods.Scoped, pred = Predator.Live && !Predator.Live.Done; if (pred) on = false; if (on && !On) AudioMan.UI("lock", .35f); On = on; XRay = on && me.mods.xray > 0; vol.weight = XRay ? 1 : 0; feed.weight = on || pred ? 1 : 0; if (!on && !pred) return;
             var rig = G.arena ? G.arena.rig : null; if (rig != null) tone.postExposure.value = rig.exposure + (rig.Night ? 1.5f : rig.headlights ? -.15f : -.75f);
             // X-ray: white highlights the phosphor tints blue, seen through walls. Targeting: green highlights, only where the car is in plain view.
             float even = XRay ? Mathf.Pow(2, -.5f * tone.postExposure.value) : 1; Color hue = XRay ? Color.white : Green; for (int i = 0; i < 3; i++) { looks[i].SetColor("_Color", hue * even * (i == 0 ? .2f : i == 1 ? .95f : 1.25f)); looks[i].SetFloat("_Ghost", XRay ? 1 : 0); }

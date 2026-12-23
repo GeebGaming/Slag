@@ -17,12 +17,20 @@ namespace CrashCrew
         public Vector3 Ball { get { return p[Links]; } } public Vector3 BallVelocity { get; private set; }
         static readonly Collider[] found = new Collider[24];
 
-        public static Flail Create(Vehicle v) { var b = v.rig.bounds; return Attach(v.rig.body, new Vector3(0, b.center.y * .75f, b.min.z - .15f), v, v.mods.flail); }
-        /// <summary>Also used by the editor preview, where there is no Vehicle behind the hitch.</summary>
-        public static Flail Attach(Transform hitch, Vector3 local, Vehicle v, int lvl)
+        /// <summary>One flail per copy of the upgrade: a second copy hangs a second ball off the other rear corner.</summary>
+        public static Flail Create(Vehicle v)
         {
-            var f = new GameObject("Flail").AddComponent<Flail>(); f.owner = v; f.hitchT = hitch; f.hitchLocal = local; f.level = Mathf.Max(1, lvl); float len = lvl > 1 ? 8.2f : 6.6f; f.seg = len / Links; f.radius = lvl > 1 ? 1.05f : .85f;
-            var h = hitch.TransformPoint(local); var back = -hitch.forward; back.y = 0; back = back.sqrMagnitude < .01f ? Vector3.back : back.normalized;
+            var b = v.rig.bounds; if (v.mods.flail < 2) return Attach(v.rig.body, new Vector3(0, b.center.y * .75f, b.min.z - .15f), v, 1);
+            float x = b.extents.x * .72f; var l = Attach(v.rig.body, new Vector3(-x, b.center.y * .75f, b.min.z - .15f), v, 1, -1); var r = Attach(v.rig.body, new Vector3(x, b.center.y * .75f, b.min.z - .15f), v, 1, 1, 7.4f);
+            l.sibling = r; r.sibling = l; return l;
+        }
+        /// <summary>The other ball on the same car, kept apart so the two chains don't knot.</summary>
+        [System.NonSerialized] public Flail sibling; float splay;
+        /// <summary>Also used by the editor preview, where there is no Vehicle behind the hitch.</summary>
+        public static Flail Attach(Transform hitch, Vector3 local, Vehicle v, int lvl, float side = 0, float length = 0)
+        {
+            var f = new GameObject("Flail").AddComponent<Flail>(); Highlights.Track(f.transform); f.owner = v; f.hitchT = hitch; f.hitchLocal = local; f.level = Mathf.Max(1, lvl); f.splay = side; float len = length > 0 ? length : lvl > 1 ? 8.2f : 6.6f; f.seg = len / Links; f.radius = lvl > 1 ? 1.05f : .85f;
+            var h = hitch.TransformPoint(local); var back = -hitch.forward + hitch.right * side * .35f; back.y = 0; back = back.sqrMagnitude < .01f ? Vector3.back : back.normalized;
             for (int i = 0; i <= Links; i++) f.p[i] = f.q[i] = h + back * f.seg * i * .95f; f.lastHitch = h; f.hadOwner = v; f.Build(); Geo.Obj("Hitch", Geo.Box(new Vector3(.36f, .28f, .4f)), Steel, hitch, local + Vector3.forward * .1f, Quaternion.identity); return f;
         }
         static Material Steel { get { return Assets.Surface("metal", new Color(.32f, .33f, .35f), .45f, .9f); } }
@@ -67,6 +75,11 @@ namespace CrashCrew
                 carImpulse += (p[Links] - q[Links]) - before;
                 for (int i = 1; i <= Links; i++) Ground(i, i == Links ? radius : .1f);
                 Walls();
+                if (sibling && sibling.isActiveAndEnabled)
+                {   // the two balls bump off each other, and each leans gently toward its own side so the chains rarely cross
+                    var d = p[Links] - sibling.p[Links]; float m = d.magnitude, min = radius + sibling.radius + .25f; if (m < min && m > 1e-4f) p[Links] += d / m * (min - m) * .5f;
+                    p[Links] += hitchT.right * splay * 1.2f * h * h * Gravity * .2f;
+                }
             }
             lastHitch = h1; BallVelocity = (p[Links] - q[Links]) / h; if (BallVelocity.magnitude > 70) { BallVelocity = BallVelocity.normalized * 70; q[Links] = p[Links] - BallVelocity * h; }
             TopSpeed = Mathf.Max(TopSpeed, BallVelocity.magnitude);
@@ -101,7 +114,7 @@ namespace CrashCrew
                 var c = found[k]; if (next.TryGetValue(c, out var t) && clock < t) continue; var rb = c.attachedRigidbody;
                 if (rb && rb.GetComponent<Vehicle>()) { var cp = c.ClosestPoint(p[Links]); var nrm = p[Links] - cp; if (nrm.sqrMagnitude < 1e-4f) nrm = p[Links] - rb.worldCenterOfMass; Strike(c, cp, nrm.normalized); continue; }
                 var de = c.GetComponentInParent<Destructible>(); float sp = BallVelocity.magnitude; if (de && sp > 6) { next[c] = clock + .4f; de.Hit(sp * .8f, owner); continue; }
-                if (rb && !rb.isKinematic && rb.gameObject.layer == Layers.Prop) { next[c] = clock + .25f; rb.AddForce(BallVelocity * .6f + Vector3.up * 3, ForceMode.VelocityChange); }
+                if (rb && !rb.isKinematic && rb.gameObject.layer == Layers.Prop) { next[c] = clock + .25f; rb.AddForce(BallVelocity * .6f + Vector3.up * 3, ForceMode.VelocityChange); var dd = rb.GetComponent<Destructible>(); if (dd && BallVelocity.magnitude > 7) dd.Hit(BallVelocity.magnitude * .6f, owner); }
             }
         }
 
@@ -136,7 +149,7 @@ namespace CrashCrew
         public static HarpoonGun Fit(Vehicle v)
         {
             var g = v.gameObject.AddComponent<HarpoonGun>(); g.v = v; g.ready = Time.time + Random.Range(2f, 4f); var steel = Assets.Surface("metal", new Color(.28f, .3f, .32f), .45f, .85f); var brass = Assets.Surface("metal", new Color(.85f, .62f, .25f), .5f, 1);
-            g.turret = new GameObject("Harpoon gun").transform; g.turret.SetParent(v.rig.socket, false); Geo.Obj("Base", Geo.Cylinder(.5f, .3f, 10), steel, g.turret, Vector3.up * .15f, Quaternion.identity); Geo.Obj("Body", Geo.Box(new Vector3(.5f, .45f, 1.1f)), steel, g.turret, new Vector3(0, .5f, 0), Quaternion.identity);
+            g.turret = new GameObject("Harpoon gun").transform; g.turret.SetParent(v.rig.socket, false); Highlights.Track(g.turret); Geo.Obj("Base", Geo.Cylinder(.5f, .3f, 10), steel, g.turret, Vector3.up * .15f, Quaternion.identity); Geo.Obj("Body", Geo.Box(new Vector3(.5f, .45f, 1.1f)), steel, g.turret, new Vector3(0, .5f, 0), Quaternion.identity);
             Geo.Obj("Barrel", Geo.Cylinder(.13f, 1.5f, 8), steel, g.turret, new Vector3(0, .55f, .9f), Quaternion.Euler(90, 0, 0)); Geo.Obj("Spool", Geo.Cylinder(.3f, .5f, 10), brass, g.turret, new Vector3(0, .5f, -.45f), Quaternion.Euler(0, 0, 90));
             g.tip = Geo.Obj("Tip", Harpoon.Head, brass, g.turret, new Vector3(0, .55f, 1.85f), Quaternion.Euler(90, 0, 0)).transform; return g;
         }
@@ -160,7 +173,7 @@ namespace CrashCrew
 
         public static Harpoon Fire(HarpoonGun g, Vehicle t)
         {
-            var h = new GameObject("Harpoon").AddComponent<Harpoon>(); h.gun = g; h.target = t; h.at = g.Muzzle; float d = Vector3.Distance(h.at, t.Center); var lead = t.Center + t.car.Body.linearVelocity * (d / 80) * .9f; h.vel = (lead - h.at).normalized * 80 + Vector3.up * 2; h.life = .9f; h.Build();
+            var h = new GameObject("Harpoon").AddComponent<Harpoon>(); Highlights.Track(h.transform); h.gun = g; h.target = t; h.at = g.Muzzle; float d = Vector3.Distance(h.at, t.Center); var lead = t.Center + t.car.Body.linearVelocity * (d / 80) * .9f; h.vel = (lead - h.at).normalized * 80 + Vector3.up * 2; h.life = .9f; h.Build();
             AudioMan.Play("rail", h.at, .7f, 1.5f, 110); FX.Muzzle(h.at, h.vel.normalized, 1.2f); return h;
         }
         /// <summary>Editor preview: a cable already in place.</summary>
