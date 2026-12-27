@@ -5,7 +5,7 @@ namespace CrashCrew.EditorTools
     /// <summary>Play mode checks for the end of a run: third boss, trophy, cutscene, mech, results. Dev bridge: call CrashCrew.EditorTools.FinaleTest.(method)</summary>
     public static class FinaleTest
     {
-        static readonly string[] Ints = { "chrome", "maxheat", "best", "lastCar", "career", "gun_seen", "c_wrecks", "c_clean", "c_bosses", "c_runs" };
+        static readonly string[] Ints = { "chrome", "maxheat", "best", "lastCar", "career", "gun_seen", "c_wrecks", "c_clean", "c_bosses", "c_runs", "career2", "c_wins", "c_heat", "c_vale", "c_chrome", "c_tricks", "c_rams", "c_range", "c_dm", "flame", "topper", "headstart" };
         const string File_ = "DevBridge/finale_prefs.txt";
         /// <summary>Puts the player's saved run, chrome and career counts in a file before a test. Never overwrites an unrestored one.</summary>
         public static string Keep()

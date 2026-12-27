@@ -30,8 +30,8 @@ namespace CrashCrew
         struct Bit { public int id; public uint on; public Vector3 p; public Quaternion r; public Vector3[] pp, ps; public Quaternion[] pr; public Vector3[][] lines; }
         class Frame { public float t; public Snap[] cars; public Bit[] bits; }
         /// <summary>How a tracked piece looks, written down the first time it is filmed.</summary>
-        class Look { public Mesh[] mesh; public Material[][] mats; public Material[] lineMat; public float[] lineW; public Color[] lineC; public bool trail, lamp; public Material trailMat; public float trailTime, trailW0, trailW1, lampRange, lampPower; public Color trailC0, trailC1, lampC; }
-        public enum Fk : byte { Muzzle, Tracer, Bolt, Sparks, Drift, Dust, Tire, Smoke, Flame, Ring, Glow, Flare, Mote, Streak }
+        class Look { public Mesh[] mesh; public Material[][] mats; public Material[] lineMat; public float[] lineW; public Color[] lineC; public bool trail, lamp, beam; public Material trailMat; public float trailTime, trailW0, trailW1, lampRange, lampPower; public Color trailC0, trailC1, lampC; }
+        public enum Fk : byte { Muzzle, Tracer, Bolt, Sparks, Drift, Dust, Tire, Smoke, Flame, Ring, Glow, Flare, Mote, Streak, Glint }
         /// <summary>One effect call, played again through the same FX call.</summary>
         struct Puff { public float t, x, y, z, w; public Fk k; public bool b; public int n; public Vector3 a, v; public Color c; public Vector3[] pts; }
         class Tracked { public Transform root; public int id; public MeshRenderer[] rends; public LineRenderer[] lines; }
@@ -144,7 +144,7 @@ namespace CrashCrew
             for (int i = 0; i < nl; i++) { k.lineMat[i] = m.lines[i].sharedMaterial; k.lineW[i] = m.lines[i].widthMultiplier; k.lineC[i] = m.lines[i].startColor; }
             var tr = m.root.GetComponentInChildren<TrailRenderer>(true); if (tr) { k.trail = true; k.trailMat = tr.sharedMaterial; k.trailTime = tr.time; k.trailW0 = tr.startWidth; k.trailW1 = tr.endWidth; k.trailC0 = tr.startColor; k.trailC1 = tr.endColor; }
             var li = m.root.GetComponentInChildren<Light>(true); if (li) { k.lamp = true; k.lampC = li.color; k.lampRange = li.range; k.lampPower = li.intensity; }
-            looks[m.id] = k;
+            k.beam = m.root.name == "Laser beam"; looks[m.id] = k;
         }
         /// <summary>Copies the seconds around a moment out of the ring buffer, if it beats the weakest clip already kept.</summary>
         void Cut(Pending p)
@@ -206,7 +206,7 @@ namespace CrashCrew
         /// <summary>A rebuilt car: the model, the gun it carried, its loose panels, and paint that wears as it did.</summary>
         class Ride { public GameObject go; public VehicleRig rig; public CarInfo info; public Material paint; public WeaponRig gun; public Exhaust exhaust; public int gunId = -1, plates, panels = -1; public float wear = -1; public bool wrecked; public MaterialPropertyBlock look; public readonly List<MeshRenderer> skin = new List<MeshRenderer>(); public readonly Dictionary<int, (Transform t, GameObject under)> cut = new Dictionary<int, (Transform, GameObject)>(); }
         /// <summary>A rebuilt shell, rocket, blade, flail, drone, harpoon or bit of debris.</summary>
-        class Piece { public GameObject go; public Transform[] parts; public LineRenderer[] lines; public TrailRenderer trail; public bool seen, fresh = true; }
+        class Piece { public GameObject go; public Transform[] parts; public LineRenderer[] lines; public TrailRenderer trail; public BeamGlow glow; public bool seen, fresh = true; }
         /// <summary>Everything rebuilt for one clip, and how far through it the replay is.</summary>
         class Stage
         {
@@ -247,7 +247,7 @@ namespace CrashCrew
             try
             {
                 var paint = PackModel.Mat(c.def.hullHex, c.color); var rig = PackModel.BuildVehicle(c.def, go.transform, paint, c.kit); var r = new Ride { go = go, rig = rig, info = c, paint = paint, look = new MaterialPropertyBlock() };
-                Vehicle.CutBody(rig, paint, (i, t, under) => r.cut[i] = (t, under));
+                Vehicle.CutBody(rig, paint, (i, t, under) => r.cut[i] = (t, under)); if (c.me && c.def.name != Coop.VanDef.name) Loot.Dress(rig);
                 foreach (var b in go.GetComponentsInChildren<Behaviour>()) if (!(b is Light)) b.enabled = false; foreach (var col in go.GetComponentsInChildren<Collider>()) Kill(col);
                 foreach (var m in go.GetComponentsInChildren<MeshRenderer>(true)) if (m.sharedMaterial && m.sharedMaterial.HasProperty(WearId)) r.skin.Add(m);
                 return r;
@@ -280,7 +280,7 @@ namespace CrashCrew
             for (int i = 0; i < p.lines.Length; i++) { var lr = new GameObject("Line").AddComponent<LineRenderer>(); lr.transform.SetParent(p.go.transform, false); lr.sharedMaterial = l.lineMat[i]; lr.widthMultiplier = l.lineW[i]; lr.startColor = lr.endColor = l.lineC[i]; lr.positionCount = 0; lr.shadowCastingMode = ShadowCastingMode.Off; p.lines[i] = lr; }
             if (l.trail) { var t = p.trail = p.go.AddComponent<TrailRenderer>(); t.sharedMaterial = l.trailMat; t.time = l.trailTime; t.startWidth = l.trailW0; t.endWidth = l.trailW1; t.startColor = l.trailC0; t.endColor = l.trailC1; t.shadowCastingMode = ShadowCastingMode.Off; t.emitting = false; }
             if (l.lamp) { var li = p.go.AddComponent<Light>(); li.type = LightType.Point; li.color = l.lampC; li.range = l.lampRange; li.intensity = l.lampPower; li.shadows = LightShadows.None; }
-            p.go.SetActive(false); return p;
+            if (l.beam) p.glow = new BeamGlow(p.go.transform, Perf.Low ? 1 : 3); p.go.SetActive(false); return p;
         }
         static void Pose(Piece p, Bit x, Bit y, float k)
         {
@@ -296,6 +296,7 @@ namespace CrashCrew
                 var l = p.lines[i]; var a = x.lines != null && i < x.lines.Length ? x.lines[i] : null; if (a == null) { l.positionCount = 0; continue; } var b = y.lines != null && i < y.lines.Length ? y.lines[i] : null;
                 l.positionCount = a.Length; for (int u = 0; u < a.Length; u++) l.SetPosition(u, b != null && b.Length == a.Length ? Vector3.Lerp(a[u], b[u], k) : a[u]);
             }
+            if (p.glow != null) { if (p.lines.Length > 0 && p.lines[0].positionCount > 1) p.glow.Place(p.lines[0].GetPosition(0), p.lines[0].GetPosition(1), Color.Lerp(p.lines[0].startColor, new Color(1, .3f, .12f), .7f), 1.2f); else p.glow.Off(); }
             if (p.trail && fresh) { p.trail.Clear(); p.trail.emitting = true; }
         }
         static void Replay(Puff x)
@@ -314,6 +315,7 @@ namespace CrashCrew
                 case Fk.Ring: FX.Ring(x.a, x.x, x.c, x.y); break;
                 case Fk.Glow: FX.Glow(x.a, x.c, x.n); break;
                 case Fk.Flare: FX.Flare(x.a, x.c, x.x, x.y); break;
+                case Fk.Glint: FX.Glint(x.a, x.c, x.x); break;
                 case Fk.Mote: FX.Mote(x.a, x.v, x.c, x.x); break;
                 case Fk.Streak: if (x.pts != null && x.pts.Length > 1) Streak.Draw(x.pts, x.c, x.x, x.y, x.z); break;
             }

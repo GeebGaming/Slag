@@ -126,12 +126,22 @@ namespace CrashCrew
             if (!I || !Enabled || GameManager.I.phase != GameManager.Phase.Fight || Time.unscaledTime < I.ready && !force) return false; float k = GameManager.I.player ? GameManager.I.player.mods.reflex : 1;
             I.depth = speed; I.length = I.left = seconds * k; I.ready = Time.unscaledTime + seconds * k + GameTuning.I.slowCooldown; I.focus = look; I.dodge = false; AudioMan.UI("slow", .7f); return true;
         }
+        float freeze, freezeReady, was = 1; const float FreezeScale = .04f;
+        /// <summary>Holds the picture for a few hundredths of a second of real time, so a big hit lands. Lives here because this class owns the clock during a fight. Off when slow motion is off.</summary>
+        public static void Freeze(float seconds)
+        {
+            if (!I || !Enabled || I.left > 0 || I.freeze > 0 || Time.timeScale <= 0 || Time.unscaledTime < I.freezeReady || !GameManager.I || GameManager.I.phase != GameManager.Phase.Fight || GameManager.I.paused) return;
+            I.was = Time.timeScale; I.freeze = seconds; I.freezeReady = Time.unscaledTime + seconds + .8f; Time.timeScale = FreezeScale;
+        }
+        void Thaw() { freeze = 0; if (Mathf.Approximately(Time.timeScale, FreezeScale)) Time.timeScale = was; /* anything else that took the clock meanwhile keeps it */ }
+        void OnDisable() { if (freeze > 0) Thaw(); }
         /// <summary>Fast in, hold, smooth out. t runs 0 to 1 in real time.</summary>
         public static float Curve(float t) { return t < .08f ? t / .08f : t < .62f ? 1 : Mathf.SmoothStep(1, 0, (t - .62f) / .38f); }
 
         void Update()
         {
             var G = GameManager.I; bool live = G && G.phase == GameManager.Phase.Fight && !G.paused; if (G && G.paused) { vol.weight = 0; return; }
+            if (freeze > 0) { if (!live || left > 0) Thaw(); else if (Time.timeScale > 0) { freeze -= Time.unscaledDeltaTime; if (freeze <= 0) Thaw(); } }
             if (left > 0 && live)
             {
                 left -= Time.unscaledDeltaTime; amount = left <= 0 ? 0 : Curve(1 - left / length); float s = Mathf.Lerp(1, depth, amount); Time.timeScale = s; Time.fixedDeltaTime = .02f * Mathf.Max(.25f, s);

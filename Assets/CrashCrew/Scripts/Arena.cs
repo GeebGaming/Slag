@@ -25,7 +25,7 @@ namespace CrashCrew
 
         void Mats()
         {
-            var rigs = LightRig.All[id]; int ri = generated ? rnd.Next(rigs.Length) : 0; if (Cheats.Rig >= 0) ri = Cheats.Rig % rigs.Length; rig = rigs[ri]; art = new District(new System.Random(rnd.Next())) { glow = rig.glow }; int[] slab = { 0x9A958A, 0x64758A, 0x7C7F8C, 0x6E6A86, 0x9A9C90 }, road = { 0x857D70, 0x2C3744, 0x383E4B, 0x2B3040, Moss };
+            var rigs = LightRig.All[id]; int ri = generated ? rnd.Next(rigs.Length) : 0; if (Cheats.Rig >= 0) ri = Cheats.Rig % rigs.Length; rig = rigs[ri]; art = new District(new System.Random(rnd.Next())) { glow = rig.glow, soft = Soft.On }; int[] slab = { 0x9A958A, 0x64758A, 0x7C7F8C, 0x6E6A86, 0x9A9C90 }, road = { 0x857D70, 0x2C3744, 0x383E4B, 0x2B3040, Moss };
             concrete = Assets.Flat(slab[id]); asphalt = Assets.Flat(road[id]); art.wet = rig.wet ? road[id] : -1; ground = Assets.Flat(road[id]); metal = Assets.Flat(id == 0 ? 0x5E6F84 : 0x4A5B70); hazard = Assets.Flat(0xF9AE39); dark = Assets.Flat(0x232D3A); steel = Assets.Flat(0xE59338);
         }
         static int Tint(Material m) { return District.Hex(m.GetColor("_BaseColor")); }
@@ -57,14 +57,14 @@ namespace CrashCrew
         }
         void Barrel(float x, float z, float y = 0)
         {
-            var go = C(x, y, z, .55f, 1.4f, Assets.Flat(0xE0432C), -1, true, 10); go.name = "Barrel"; for (int i = 0; i < 3; i++) Geo.Obj("Band", Geo.Cylinder(i == 1 ? .57f : .6f, i == 1 ? .34f : .1f, 10), Assets.Flat(i == 1 ? District.Amber : 0x8E2418), go.transform, Vector3.up * (i - 1) * .5f, Quaternion.identity); Geo.Obj("Cap", Geo.Cylinder(.14f, .1f, 8), Assets.Flat(District.Steel), go.transform, new Vector3(.25f, .74f, 0), Quaternion.identity);
+            var go = C(x, y, z, .55f, 1.4f, Assets.Flat(0xE0432C), -1, true, 10); go.name = "Barrel"; if (Soft.On) go.GetComponent<MeshFilter>().sharedMesh = Soft.Can(.55f, 1.4f, 10, -1, .1f); for (int i = 0; i < 3; i++) Geo.Obj("Band", Soft.Can(i == 1 ? .57f : .6f, i == 1 ? .34f : .1f, 10, -1, i == 1 ? .012f : .05f), Assets.Flat(i == 1 ? District.Amber : 0x8E2418), go.transform, Vector3.up * (i - 1) * .5f, Quaternion.identity); Geo.Obj("Cap", Soft.Can(.14f, .1f, 8), Assets.Flat(District.Steel), go.transform, new Vector3(.25f, .74f, 0), Quaternion.identity);
             var d = go.AddComponent<Destructible>(); d.explosive = true; d.hp = 8; Loose(go, 60, PropKind.Can);
         }
         void Barrels(float x, float z, int n, float y = 0) { for (int i = 0; i < n; i++) { float a = i * 2.2f; Barrel(x + Mathf.Cos(a) * (i == 0 ? 0 : 1.25f), z + Mathf.Sin(a) * (i == 0 ? 0 : 1.25f), y); } }
         void Crate(float x, float z, float y = 0, float s = 1.7f)
         {
-            var go = Geo.Obj("Crate", Geo.Box(Vector3.one * (s - .16f)), Assets.Flat(0xC79A5E), transform, new Vector3(x, y + s / 2, z), Quaternion.Euler(0, rnd.Next(90), 0)); go.AddComponent<BoxCollider>().size = Vector3.one * s; var rim = Assets.Flat(0x8A6238);
-            for (int a = -1; a <= 1; a += 2) for (int b = -1; b <= 1; b += 2) { float e = s / 2 - .12f; Geo.Obj("Rim", Geo.Box(new Vector3(s, .24f, .24f)), rim, go.transform, new Vector3(0, a * e, b * e), Quaternion.identity); Geo.Obj("Rim", Geo.Box(new Vector3(.24f, .24f, s)), rim, go.transform, new Vector3(b * e, a * e, 0), Quaternion.identity); Geo.Obj("Rim", Geo.Box(new Vector3(.24f, s, .24f)), rim, go.transform, new Vector3(a * e, 0, b * e), Quaternion.identity); }
+            var go = Geo.Obj("Crate", Soft.Box(Vector3.one * (s - .16f)), Assets.Flat(0xC79A5E), transform, new Vector3(x, y + s / 2, z), Quaternion.Euler(0, rnd.Next(90), 0)); go.AddComponent<BoxCollider>().size = Vector3.one * s; var rim = Assets.Flat(0x8A6238);
+            for (int a = -1; a <= 1; a += 2) for (int b = -1; b <= 1; b += 2) { float e = s / 2 - .12f; Geo.Obj("Rim", Soft.Box(new Vector3(s, .24f, .24f), .1f), rim, go.transform, new Vector3(0, a * e, b * e), Quaternion.identity); Geo.Obj("Rim", Soft.Box(new Vector3(.24f, .24f, s), .1f), rim, go.transform, new Vector3(b * e, a * e, 0), Quaternion.identity); Geo.Obj("Rim", Soft.Box(new Vector3(.24f, s, .24f), .1f), rim, go.transform, new Vector3(a * e, 0, b * e), Quaternion.identity); }
             go.AddComponent<Destructible>().hp = 3; Loose(go, 25 * s * s, PropKind.Box);
         }
         void Junk(int car, float x, float y, float z, Vector3 euler)

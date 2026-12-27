@@ -4,7 +4,7 @@ using UnityEngine;
 namespace CrashCrew
 {
     /// <summary>
-    /// The four cars that are not in the Blender pack (Skipjack, Ronin, Dozer, Furnace), built in code from low-poly blocks in the
+    /// The five cars that are not in the Blender pack (Skipjack, Ronin, Dozer, Furnace, Kingpin), built in code from low-poly blocks in the
     /// same flat-colour style. They use the pack's 16-colour palette, so paint jobs, weathering and the burnt-out wreck look all work,
     /// and they have the same named parts as the pack cars (Body, Wheel_n, RoofSocket, Armor_Ram, Armor_Side_n), so physics, armor
     /// plates that fall off, turrets and the headlights need no changes.
@@ -17,7 +17,7 @@ namespace CrashCrew
         /// <summary>Accumulates flat-shaded blocks, each face coloured by one palette entry.</summary>
         class Blocks
         {
-            readonly List<Vector3> v = new List<Vector3>(), n = new List<Vector3>(); readonly List<Vector2> u = new List<Vector2>(); readonly List<int> t = new List<int>();
+            readonly List<Vector3> v = new List<Vector3>(), n = new List<Vector3>(); readonly List<Vector2> u = new List<Vector2>(); readonly List<int> t = new List<int>(); readonly Soft.Shell soft = Soft.On ? new Soft.Shell() : null;
             void Quad(Vector3 a, Vector3 b, Vector3 c, Vector3 d, Vector3 centre, float uu)
             {
                 var nn = Vector3.Cross(b - a, c - a); if (nn.sqrMagnitude < 1e-10f) nn = Vector3.Cross(c - a, d - a); nn.Normalize();
@@ -34,7 +34,7 @@ namespace CrashCrew
                 var ctr = Vector3.zero; foreach (var p in c) ctr += p; ctr /= 8;
                 Quad(c[0], c[1], c[2], c[3], ctr, uu); Quad(c[4], c[5], c[6], c[7], ctr, uu);
                 Quad(c[0], c[1], c[5], c[4], ctr, uu); Quad(c[1], c[2], c[6], c[5], ctr, uu); Quad(c[2], c[3], c[7], c[6], ctr, uu); Quad(c[3], c[0], c[4], c[7], ctr, uu);
-                return this;
+                if (soft != null) soft.Block(new[] { c[0], c[1], c[4], c[5], c[3], c[2], c[7], c[6] }, new Vector2(uu, .5f)); return this;
             }
             /// <summary>An eight-sided tube from a to b (exhausts, roll-cage bars, struts).</summary>
             public Blocks Tube(string hex, Vector3 a, Vector3 b, float r, int sides = 8)
@@ -47,10 +47,10 @@ namespace CrashCrew
                     int k = v.Count; v.Add(a); v.Add(a + o1); v.Add(a + o0); v.Add(b); v.Add(b + o0); v.Add(b + o1); for (int j = 0; j < 3; j++) { n.Add(-d); u.Add(new Vector2(uu, .5f)); } for (int j = 0; j < 3; j++) { n.Add(d); u.Add(new Vector2(uu, .5f)); }
                     t.AddRange(new[] { k, k + 1, k + 2, k + 3, k + 4, k + 5 });
                 }
-                return this;
+                if (soft != null) soft.Rod(a, b, r, new Vector2(uu, .5f)); return this;
             }
             public Blocks Mirror(System.Action<Blocks, float> part) { part(this, 1); part(this, -1); return this; }
-            public Mesh Make(string name) { var m = new Mesh { name = name }; m.SetVertices(v); m.SetNormals(n); m.SetUVs(0, u); m.SetTriangles(t, 0); m.RecalculateBounds(); return m; }
+            public Mesh Make(string name) { var m = new Mesh { name = name }; m.SetVertices(v); m.SetNormals(n); m.SetUVs(0, u); m.SetTriangles(t, 0); m.RecalculateBounds(); if (soft == null) return m; var o = soft.Make(name, m.bounds); if (Application.isPlaying) Object.Destroy(m); else Object.DestroyImmediate(m); return o; }
         }
 
         class Design
@@ -66,7 +66,7 @@ namespace CrashCrew
             }
         }
 
-        public static bool IsCustom(string name) { return name == "SKIPJACK" || name == "RONIN" || name == "DOZER" || name == "FURNACE"; }
+        public static bool IsCustom(string name) { return name == "SKIPJACK" || name == "RONIN" || name == "DOZER" || name == "FURNACE" || name == "KINGPIN"; }
 
         static Design Designs(string name, string hull)
         {
@@ -111,6 +111,20 @@ namespace CrashCrew
                         .Box(Cream, 0, .2f, .45f, .14f, 2.0f, .03f, 2.0f, .03f, .03f); d.ramAt = new Vector3(0, 1.32f, 2.6f);
                     d.Plates(1.15f, 1.15f, .9f, -1.0f, .55f, 1.2f, Gun); d.Wheel(1.08f, 1.55f, .58f, 1.2f); d.Wheel(1.08f, 0f, .58f, 1.2f); d.Wheel(1.08f, -1.55f, .58f, 1.2f); d.socket = new Vector3(0, 2.88f, -1.05f); break;
 
+                case "KINGPIN": // Magnus Vance's limousine: very long, very low, tinted glass end to end, gold on everything
+                    const string Trim = "f9ac13";
+                    b.Box(H, 0, .5f, 1.02f, 0, 2.0f, 5.7f, 1.94f, 5.6f).Box(H, 0, 1.02f, 1.12f, 2.05f, 1.75f, 1.4f, 1.6f, 1.25f, -.04f).Box(H, 0, 1.02f, 1.1f, -2.3f, 1.75f, .95f, 1.65f, .85f, .02f) // hull, hood, trunk
+                     .Box(Glass, 0, 1.02f, 1.56f, -.35f, 1.8f, 3.25f, 1.45f, 2.55f, -.08f).Box(H, 0, 1.56f, 1.66f, -.43f, 1.52f, 2.65f, 1.42f, 2.45f).Box(Trim, 0, 1.54f, 1.58f, -.43f, 1.56f, 2.69f)        // cabin, roof, roof line
+                     .Box(Rubber, 0, .4f, .54f, 0, 2.02f, 5.2f).Box(Trim, 0, .5f, 1.04f, 2.84f, 1.0f, .14f, .9f, .12f)                                                                       // sills, grille
+                     .Box(Dark, -.3f, .56f, .98f, 2.92f, .1f, .03f).Box(Dark, 0, .56f, .98f, 2.92f, .1f, .03f).Box(Dark, .3f, .56f, .98f, 2.92f, .1f, .03f)
+                     .Box(Trim, 0, 1.12f, 1.18f, 2.55f, .1f, .3f).Box(Trim, 0, 1.18f, 1.34f, 2.62f, .05f, .14f, .02f, .05f, -.06f)                                                          // hood ornament
+                     .Box(Rubber, 0, .5f, .7f, -2.88f, 1.95f, .14f).Box(Trim, 0, .7f, .75f, -2.87f, 1.9f, .1f);
+                    b.Mirror((m, s) => m.Box(Lamp, s * .72f, .74f, .94f, 2.83f, .34f, .07f).Box(Tail, s * .72f, .8f, .94f, -2.83f, .4f, .06f).Box(Trim, s * 1.0f, .8f, .85f, 0, .03f, 5.3f)
+                        .Box(H, s * .88f, 1.0f, 1.3f, -2.4f, .1f, .95f, .06f, .35f, -.28f).Box(H, s * .77f, 1.04f, 1.56f, .25f, .13f, .16f, .06f, .16f).Box(H, s * .77f, 1.04f, 1.56f, -.85f, .13f, .16f, .06f, .16f) // fins, door posts
+                        .Tube(Trim, new Vector3(s * .8f, 1.1f, 2.3f), new Vector3(s * .8f, 1.55f, 2.3f), .02f).Box(Tail, s * .8f, 1.4f, 1.55f, 2.16f, .02f, .26f));                          // little flags
+                    d.ram.Box(Trim, 0, -.1f, .1f, 0, 1.95f, .16f).Mirror((m, s) => m.Box(Trim, s * .4f, -.22f, .24f, .06f, .13f, .16f)); d.ramAt = new Vector3(0, .54f, 3.0f);
+                    d.Plates(1.03f, .74f, 1.0f, -.95f, .32f, 1.4f, Gun); d.Wheel(1.0f, 1.95f, .46f, 1.05f); d.Wheel(1.0f, -1.9f, .46f, 1.05f); d.socket = new Vector3(0, 1.66f, -.5f); break;
+
                 default: // FURNACE, a hot rod: a long nose, a bare V8 with chrome stacks, a chopped cabin and fat rear tires
                     b.Box(H, 0, .55f, 1.05f, .15f, 1.55f, 4.6f, 1.45f, 4.5f).Box(H, 0, 1.05f, 1.2f, 1.25f, 1.05f, 2.0f, .95f, 1.9f)                  // hull and hood
                      .Box(Steel, 0, 1.2f, 1.55f, 1.15f, .85f, 1.0f, .7f, .85f).Box(Gun, 0, 1.55f, 1.68f, 1.15f, .55f, .55f).Box(Steel, 0, 1.68f, 1.95f, 1.15f, .32f, .32f, .25f, .25f) // V8, blower
@@ -134,11 +148,12 @@ namespace CrashCrew
         static VehicleRig BuildCustom(VehicleDef def, Transform parent, Material mat)
         {
             var rig = new VehicleRig { root = new GameObject("Model").transform, material = mat }; rig.root.SetParent(parent, false); rig.body = new GameObject("Chassis").transform; rig.body.SetParent(rig.root, false);
-            string key = def.name + def.hullHex; var d = Designs(def.name, def.hullHex); // designs are cheap; only the meshes are kept
+            string key = def.name + def.hullHex + Soft.On; var d = Designs(def.name, def.hullHex); // designs are cheap; only the meshes are kept
             var body = Cached(key + "body", () => d.body.Make(def.name + " body")); Make(new Part { name = "Body", mesh = body }, rig.body, mat); rig.bounds = body.bounds;
             rig.ram = Make(new Part { name = "Armor_Ram", pivot = d.ramAt, mesh = Cached(key + "ram", () => d.ram.Make(def.name + " ram")) }, rig.body, mat);
             for (int i = 0; i < 4; i++) { int k = i; rig.plates.Add(Make(new Part { name = "Armor_Side_" + i, pivot = d.plateAt[i], mesh = Cached(key + "plate" + i, () => d.plates[k].Make(def.name + " plate")) }, rig.body, mat)); }
             Mesh right = null, left = null; foreach (var p in groups["Viper"]) { if (p.name == "Wheel_0") right = Repaint(p.mesh, "e73329", def.hullHex); if (p.name == "Wheel_2") left = Repaint(p.mesh, "e73329", def.hullHex); }
+            if (Soft.On) { right = Soft.Part(right, "Wheel"); left = Soft.Part(left, "Wheel"); }
             for (int i = 0; i < d.wheels.Count; i++)
             {
                 var (at, r, wide) = d.wheels[i]; bool rt = at.x > 0; var w = Make(new Part { name = "Wheel_" + i, pivot = at, mesh = rt ? right : left }, rig.root, mat);

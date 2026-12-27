@@ -62,7 +62,7 @@ namespace CrashCrew.EditorTools
             string dir = Root + "/Prefabs"; Directory.CreateDirectory(dir + "/Meshes"); AssetDatabase.Refresh();
             for (int i = 0; i < GameTuning.I.vehicles.Length; i++)
             {
-                var d = GameTuning.I.vehicles[i]; var go = new GameObject(d.name); var src = PackModel.Mat(d.hullHex, GameTuning.Paints[i]); var tex = Object.Instantiate(src.GetTexture("_BaseMap")); AssetDatabase.CreateAsset(tex, dir + "/Meshes/" + d.name + "_palette.asset"); var m = new Material(src); m.SetTexture("_BaseMap", tex); m.SetTexture("_EmissionMap", null); m.SetColor("_EmissionColor", Color.black); AssetDatabase.CreateAsset(m, dir + "/" + d.name + ".mat");
+                var d = GameTuning.I.vehicles[i]; var go = new GameObject(d.name); var src = PackModel.Mat(d.hullHex, GameTuning.Paints[GameTuning.StartPaint(i)]); var tex = Object.Instantiate(src.GetTexture("_BaseMap")); AssetDatabase.CreateAsset(tex, dir + "/Meshes/" + d.name + "_palette.asset"); var m = new Material(src); m.SetTexture("_BaseMap", tex); m.SetTexture("_EmissionMap", null); m.SetColor("_EmissionColor", Color.black); AssetDatabase.CreateAsset(m, dir + "/" + d.name + ".mat");
                 var rig = PackModel.BuildVehicle(d, go.transform, m); PackModel.BuildWeapon(d.weapon, rig.socket, m); foreach (var f in go.GetComponentsInChildren<MeshFilter>()) { var c = Object.Instantiate(f.sharedMesh); AssetDatabase.CreateAsset(c, AssetDatabase.GenerateUniqueAssetPath(dir + "/Meshes/" + f.sharedMesh.name + ".asset")); f.sharedMesh = c; } PrefabUtility.SaveAsPrefabAsset(go, dir + "/" + d.name + ".prefab"); Object.DestroyImmediate(go);
             }
             AssetDatabase.SaveAssets(); Debug.Log("Vehicle prefabs written to " + dir);

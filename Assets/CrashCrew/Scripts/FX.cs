@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
@@ -179,6 +180,8 @@ namespace CrashCrew
 
         /// <summary>A burst of light with no fire.</summary>
         public static void Flare(Vector3 p, Color c, float power, float range) { Highlights.Note(Highlights.Fk.Flare, p, Vector3.zero, c, power, range); if (I == null) return; float d = ChaseCamera.I ? Vector3.Distance(p, ChaseCamera.I.transform.position) : 50; Flash(p - Vector3.up, c, power * Mathf.Lerp(.25f, .8f, d / 20), range, .35f); Glare(p, Vector3.zero, range * .09f, .1f, c); }
+        /// <summary>A short glare with no light of its own.</summary>
+        public static void Glint(Vector3 p, Color c, float size) { Highlights.Note(Highlights.Fk.Glint, p, Vector3.zero, c, size); if (I != null) Glare(p, Vector3.zero, size, .1f, c); }
         public static void Mote(Vector3 p, Vector3 v, Color c, float life) { Highlights.Note(Highlights.Fk.Mote, p, v, c, life); if (I != null) Emit(I.spark, p, v, .3f, life, c, false); }
 
         static void Chunk(Vector3 p, Vector3 v, float k = 1)
@@ -273,7 +276,7 @@ namespace CrashCrew
     /// <summary>Pooled 3D one-shots plus cross-faded music.</summary>
     public class AudioMan : MonoBehaviour
     {
-        static AudioMan I; AudioSource[] pool; float[] basePitch; int next; public static float Warp = 1; AudioSource ui, music; string track;
+        static AudioMan I; AudioSource[] pool; float[] basePitch; int next; public static float Warp = 1; AudioSource ui, music, old; string track; float rise, fall, duck; static readonly Dictionary<string, AudioClip[]> takes = new Dictionary<string, AudioClip[]>(); static readonly Dictionary<string, int> lastTake = new Dictionary<string, int>();
         public static float MusicVol { get { return PlayerPrefs.GetFloat("music", .55f); } set { PlayerPrefs.SetFloat("music", value); } }
         public static float MasterVol { get { return PlayerPrefs.GetFloat("master", .8f); } set { PlayerPrefs.SetFloat("master", value); AudioListener.volume = value; } }
 
@@ -282,21 +285,29 @@ namespace CrashCrew
         {
             I = this; AudioListener.volume = MasterVol; pool = new AudioSource[28]; basePitch = new float[28];
             for (int i = 0; i < pool.Length; i++) { pool[i] = Src(1); pool[i].minDistance = 9; pool[i].rolloffMode = AudioRolloffMode.Linear; pool[i].dopplerLevel = 0; }
-            ui = Src(0); ui.ignoreListenerPause = true; music = Src(0); music.loop = true; music.ignoreListenerPause = true;
+            ui = Src(0); ui.ignoreListenerPause = true; music = Src(0); old = Src(0); foreach (var m in new[] { music, old }) { m.loop = true; m.ignoreListenerPause = true; m.priority = 0; }
         }
         AudioSource Src(float blend) { var g = new GameObject("src"); g.transform.SetParent(transform); var s = g.AddComponent<AudioSource>(); s.playOnAwake = false; s.spatialBlend = blend; return s; }
-        void Update() { music.pitch = Mathf.Lerp(.72f, 1, (Warp - .5f) * 2); for (int i = 0; i < pool.Length; i++) if (pool[i].isPlaying) pool[i].pitch = basePitch[i] * Warp; music.volume = Mathf.MoveTowards(music.volume, MusicVol * .6f, Time.unscaledDeltaTime); }
+        /// <summary>One of the recordings of a sound: name, name_2, name_3 and so on, never the same one twice in a row.</summary>
+        static AudioClip Take(string n)
+        {
+            if (!takes.TryGetValue(n, out var all)) { var l = new List<AudioClip>(); var c = Assets.Sfx(n); if (c) { l.Add(c); for (int i = 2; (c = Assets.Sfx(n + "_" + i)) != null; i++) l.Add(c); } takes[n] = all = l.ToArray(); }
+            if (all.Length < 2) return all.Length == 0 ? null : all[0]; lastTake.TryGetValue(n, out int was); int k = (was + Random.Range(1, all.Length)) % all.Length; lastTake[n] = k; return all[k];
+        }
+        /// <summary>Turns the music down for a moment so a big hit has room.</summary>
+        public static void Duck(float a) { if (I != null) I.duck = Mathf.Max(I.duck, a); }
+        void Update() { music.pitch = old.pitch = Mathf.Lerp(.72f, 1, (Warp - .5f) * 2); for (int i = 0; i < pool.Length; i++) if (pool[i].isPlaying) pool[i].pitch = basePitch[i] * Warp; float dt = Time.unscaledDeltaTime, full = MusicVol * .6f * (1 - duck); duck = Mathf.MoveTowards(duck, 0, dt * .9f); rise = Mathf.MoveTowards(rise, 1, dt * 1.6f); fall = Mathf.MoveTowards(fall, 0, dt * 1.6f); music.volume = rise * full; old.volume = fall * full; if (fall <= 0 && old.isPlaying) old.Stop(); }
 
         public static void Play(string n, Vector3 p, float vol = 1, float pitch = 1, float range = 95)
         {
-            if (I == null) return; var c = Assets.Sfx(n); if (c == null) return;
+            if (I == null) return; var c = Take(n); if (c == null) return;
             var s = I.pool[I.next = (I.next + 1) % I.pool.Length];
             s.Stop(); s.transform.position = p; s.clip = c; s.volume = vol; I.basePitch[I.next] = pitch; s.pitch = pitch * Warp; s.maxDistance = range; s.Play();
         }
-        public static void UI(string n, float vol = .7f) { if (I == null) return; var c = Assets.Sfx(n); if (c != null) I.ui.PlayOneShot(c, vol); }
+        public static void UI(string n, float vol = .7f) { if (I == null) return; var c = Take(n); if (c != null) I.ui.PlayOneShot(c, vol); }
         public static void Music(string n)
         {
-            if (I == null || I.track == n) return; I.track = n; I.music.clip = Assets.Sfx(n); I.music.volume = 0; if (I.music.clip) I.music.Play();
+            if (I == null || I.track == n) return; I.track = n; var t = I.old; I.old = I.music; I.music = t; I.fall = I.rise; I.rise = 0; /* the old song fades out under the new one */ t.Stop(); t.clip = Assets.Sfx(n); t.volume = 0; if (t.clip) t.Play();
         }
         public static AudioSource Loop(GameObject go, string n, float range = 60)
         {
@@ -314,8 +325,8 @@ namespace CrashCrew
         public static float ShakeScale { get { return PlayerPrefs.GetFloat("shake", 1); } set { PlayerPrefs.SetFloat("shake", value); } }
 
         void Awake() { I = this; cam = GetComponent<Camera>(); }
-        public static void Shake(Vector3 p, float amt) { if (I != null) I.shake = Mathf.Min(1.6f, I.shake + amt * Mathf.Clamp01(1 - Vector3.Distance(p, I.transform.position) / 50)); }
-        public static void Kick(float a) { if (I != null) I.shake = Mathf.Min(1.6f, I.shake + a); }
+        public static void Shake(Vector3 p, float amt) { if (I == null) return; float a = amt * Mathf.Clamp01(1 - Vector3.Distance(p, I.transform.position) / 50); I.shake = Mathf.Min(1.6f, I.shake + a); Haptics.Hit(a * .6f); }
+        public static void Kick(float a) { if (I != null) I.shake = Mathf.Min(1.6f, I.shake + a); Haptics.Hit(a); }
 
         /// <summary>How much the gun seat zooms in, per gun.</summary>
         public static float AimZoom(int w) { return w == (int)WeaponId.Cannon ? 20 : w == (int)WeaponId.Railgun ? 27 : w == (int)WeaponId.Flamer ? 2 : w == (int)WeaponId.MissileRack ? 6 : 10; }

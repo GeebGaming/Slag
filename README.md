@@ -48,6 +48,21 @@ The scripts from before the Deadlock merge are in `Backups/before-deadlock-merge
 Five guns unlock through lifetime milestones, tracked on the **Arsenal** page of the main menu: Flamethrower (3 runs), Ripsaw (50 wrecks), Tesla Coil (a boss), Railgun (10 clean kills), Singularity (5 bosses).
 Once unlocked they appear in run rewards and on deathmatch pads, and **Swap gun** in the garage makes one your starting gun. Milestones are in `Guns.cs` (`Career.All`); gun numbers are at the top of `GameTuning.cs`.
 
+The Railgun charges for a moment (0.8 s) before each shot leaves, and holds 2 shots at level 1, 4 at level 2 and 6 from level 3. Both are in `GameTuning.cs` (`railCharge`, `railShots`).
+
+## Paints, flames, toppers and the rest
+
+The **Arsenal** page also holds things to earn beyond the guns. They all live in one list, `Loot.All` in `Loot.cs`; each has a milestone or a chrome price.
+
+- **Paint** (10): special finishes such as Chrome, Molten and Solid Gold. Fitted per car.
+- **Flames** (6 besides standard blue): the color of the boost, on every car.
+- **Toppers** (8): something that rides on the car, such as a traffic cone or a crown.
+- **Head starts** (6): one bonus at the start of every run. Not in daily or co-op runs.
+- **Cards** (6): new upgrades that join the ones offered in runs. Not in daily runs.
+- **KINGPIN**: Magnus Vance's limo, for winning a run. It can't be bought.
+
+Earned things show on the results page. To check them in Play mode, call `LootTest.Hold` first and `LootTest.Release` last, so the real save is put back.
+
 ## The secret
 
 SPOILER. About three fights in ten (never bosses) hide a mossy standing stone far from where you start. Drive up to it and the next fight happens in the Green Vale, once per run. Wake all five stones there for 60 scrap, full armor and new tires. After the first visit the Vale is also a deathmatch arena.
@@ -104,6 +119,7 @@ Select `Assets/CrashCrew/Resources/GameTuning` and edit it in the Inspector. It 
 | `Hazards`, `Props` | Wrecking ball, fire vents, loose objects, rear-view camera |
 | `Landscape`, `Vale` | Mountains, skylines and set pieces around each arena, and the hidden level |
 | `Guns` | Unlockable guns, milestones |
+| `GunShapes` | The models of all 14 roof guns, built from smooth curves |
 | `FX`, `UI`, `Menu`, `Geo` | Effects, audio, camera, HUD, menus, mesh helpers |
 | `Sight` | Green gun-camera screen, car highlights, targeting terminal |
 | `Tethers` | Wrecking Flail upgrade (chain and spiked ball) and the Harpooner enemy's harpoon cable |
@@ -124,7 +140,7 @@ Brightness, sun, haze and clouds for each time of day are in `Lighting.cs`. Anti
 `District` bakes the pieces for each arena into a few meshes. **Crash Crew > Render look previews** saves pictures of all four arenas to `DevBridge` without pressing Play.
 Rivals, bosses and parked cars use Deadlock's five bodies (`Resources/Bodies`). In the garage, the **Body** button swaps your own car between its original body and a Deadlock one.
 
-Backups from before each big change are in `Backups`. `before-guns-landscapes.zip` is the version before these guns, landscapes and the dial. `before-realistic-lighting.zip` has the colorful look, `before-damage-physics.zip` is from before breakable parts and hazards, `before-lighting.zip` is from before slow motion, and `before-graphics-overhaul.zip` has the original look.
+Backups from before each big change are in `Backups`. `before-gun-redesign` has the old gun code and icons. `before-guns-landscapes.zip` is the version before these guns, landscapes and the dial. `before-realistic-lighting.zip` has the colorful look, `before-damage-physics.zip` is from before breakable parts and hazards, `before-lighting.zip` is from before slow motion, and `before-graphics-overhaul.zip` has the original look.
 
 ## Licences
 

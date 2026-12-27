@@ -15,31 +15,49 @@ namespace CrashCrew
         public static float LaserRamp(float heat) { var T = GameTuning.I; return 1 + (T.laserMaxMult - 1) * Mathf.SmoothStep(0, 1, Mathf.Clamp01(heat / T.laserRampTime)); }
         static readonly Color LaserCold = new Color(1, .18f, .12f), LaserHot = new Color(1, .85f, .6f);
 
+        float laserUntil = -9; LaserBeam beam;
+        /// <summary>True while the beam is burning. It outlasts one damage tick, so ticks and back-to-back charges join into one unbroken beam.</summary>
+        public bool LaserOn { get { return Alive && weapon != null && weapon.id == WeaponId.Laser && Now <= laserUntil; } }
+        /// <summary>How hot the beam is, 0 to 1.</summary>
+        public float LaserGlow { get { return Mathf.Clamp01(laserHeat / GameTuning.I.laserRampTime); } }
+        public static Color LaserColor(float k) { return Color.Lerp(LaserCold, LaserHot, k); }
+        /// <summary>Where the beam runs right now: from the muzzle to the first thing in the way.</summary>
+        public bool LaserPath(out Vector3 m, out Vector3 end, out RaycastHit h)
+        {
+            m = weapon.Muzzle(0); var t = manned ? null : target; var at = t != null && t.Alive ? t.Center : manned ? aimHit : aimPoint ?? transform.position + transform.forward * 38;
+            return LaserCast(m, (at - m).normalized, out end, out h);
+        }
+        bool LaserCast(Vector3 m, Vector3 dir, out Vector3 end, out RaycastHit h)
+        {
+            if (Trace(m - dir * 1.2f, dir, 1.2f, 0, this, out h)) { end = m; return true; } /* the muzzle is poking into something: burn that */
+            float range = GameTuning.I.weapons[(int)WeaponId.Laser].aiMax + 30; bool hit = Physics.Raycast(m, dir, out h, range, Layers.Shootable | (1 << Layers.Prop), QueryTriggerInteraction.Ignore); end = hit ? h.point : m + dir * range; return hit;
+        }
+
+        /// <summary>One damage tick. The beam itself is drawn every frame by LaserBeam.</summary>
         void FireLaser(WeaponDef w, Vector3 m, Vector3 dir)
         {
-            var T = GameTuning.I; float range = w.aiMax + 30; Vector3 end = m + dir * range; Object hitThing = null; Vehicle hv = null; Destructible hd = null; Vector3 hp = end;
-            if (Physics.Raycast(m, dir, out var h, range, Layers.Shootable | (1 << Layers.Prop), QueryTriggerInteraction.Ignore))
+            var T = GameTuning.I; Object hitThing = null; Vehicle hv = null; Destructible hd = null;
+            if (LaserCast(m, dir, out var hp, out var h))
             {
-                hp = end = h.point; hv = h.rigidbody ? h.rigidbody.GetComponent<Vehicle>() : null; if (hv == this) hv = null;
+                hv = h.rigidbody ? h.rigidbody.GetComponent<Vehicle>() : null; if (hv == this) hv = null;
                 hd = hv ? null : h.collider.GetComponentInParent<Destructible>(); hitThing = hv ? hv : (Object)hd;
             }
             // same target within the grace window: keep heating up; anything else starts again from cold
             float now = Now; if (hitThing != null && hitThing == laserOn && now - laserSeen <= T.laserGrace) laserHeat += w.interval; else laserHeat = 0;
             laserOn = hitThing; if (hitThing != null) laserSeen = now;
-            float k = Mathf.Clamp01(laserHeat / T.laserRampTime), mult = LaserRamp(laserHeat), dmg = w.damage * queuedMult * mult;
+            float k = LaserGlow, dmg = w.damage * queuedMult * LaserRamp(laserHeat);
             if (hv && hv.team != team) hv.Damage(dmg, this, hp, w.name); else if (hd) hd.Hit(dmg, this);
             if (hitThing != null && h.rigidbody && !hv) h.rigidbody.AddForceAtPosition(dir * .4f, hp, ForceMode.VelocityChange);
-            // a thin red beam that thickens and whitens as it heats; brightness is capped so bloom never blows out
-            var c = Color.Lerp(LaserCold, LaserHot, k); Streak.Draw(new[] { m, end }, c, .07f + .28f * k, w.interval * 1.6f, Mathf.Min(T.laserGlowCap, 2.5f + 3.5f * k));
-            if (hitThing != null) { FX.Flare(hp, c, Mathf.Min(260, 60 + 200 * k), 6 + 10 * k); if (Random.value < .35f + k * .5f) FX.Sparks(hp, -dir, 2 + (int)(k * 6), 8 + k * 6); }
-            if (shotIndex % 8 == 0) AudioMan.Play(w.sfx, m, .25f + .2f * k, .7f + .6f * k, 70);
+            laserUntil = now + Mathf.Max(w.interval * 1.7f, Time.deltaTime * 1.5f); if (!Application.isPlaying) return;
+            if (!beam) beam = LaserBeam.Create(this);
+            if (h.collider) { FX.Glint(hp - dir * .15f, LaserColor(k), 1.1f + 1.3f * k); if (Random.value < .4f + k * .5f) FX.Sparks(hp, (h.normal - dir).normalized, 2 + (int)(k * 5), 8 + k * 6); }
         }
 
         // ---- Nail Gun: quick stream of nails that punch through the first car into a second, and chew tires
         void FireNails(WeaponDef w, Vector3 m, Vector3 dir)
         {
             dir = (dir + Random.insideUnitSphere * w.spread * .012f).normalized; float range = w.aiMax + 25; var stop = m + dir * range;
-            var all = Physics.RaycastAll(m, dir, range, Layers.Shootable, QueryTriggerInteraction.Ignore); System.Array.Sort(all, (x, y) => x.distance.CompareTo(y.distance)); int pierced = 0; var hitCars = new HashSet<Vehicle> { this };
+            var all = Physics.RaycastAll(m - dir * 1.2f, dir, range + 1.2f, Layers.Shootable, QueryTriggerInteraction.Ignore); System.Array.Sort(all, (x, y) => x.distance.CompareTo(y.distance)); int pierced = 0; var hitCars = new HashSet<Vehicle> { this };
             foreach (var h in all)
             {
                 var o = h.rigidbody ? h.rigidbody.GetComponent<Vehicle>() : null;

@@ -190,7 +190,7 @@ namespace CrashCrew
                 var r = PackModel.BuildWeapon(weapon, vis, PackModel.GunMat((int)weapon)); r.root.localScale = Vector3.one * 1.25f; r.root.localPosition = new Vector3(0, -.3f, -.4f);
             }
             else if (kind == PickupKind.Health) { Geo.Obj("a", Geo.Box(new Vector3(1.3f, .42f, .42f)), glow, vis, Vector3.zero, Quaternion.identity); Geo.Obj("b", Geo.Box(new Vector3(.42f, 1.3f, .42f)), glow, vis, Vector3.zero, Quaternion.identity); }
-            else if (kind == PickupKind.Turbo) for (int i = 0; i < 2; i++) { Geo.Obj("c", Geo.Cylinder(.3f, 1.1f, 12), glow, vis, new Vector3(i * .7f - .35f, 0, 0), Quaternion.identity); Geo.Obj("t", Geo.Cylinder(.3f, .3f, 12, .1f), Assets.Surface("metal", Color.white, .5f, .5f), vis, new Vector3(i * .7f - .35f, .7f, 0), Quaternion.identity); }
+            else if (kind == PickupKind.Turbo) for (int i = 0; i < 2; i++) { Geo.Obj("c", Geo.Cylinder(.3f, 1.1f, 12), glow, vis, new Vector3(i * .7f - .35f, 0, 0), Quaternion.identity); Geo.Obj("t", Geo.Cylinder(.3f, .3f, 12, .1f), Assets.Surface("metal", Color.white, .5f, .5f), vis, new Vector3(i * .7f - .35f, .63f, 0), Quaternion.identity); }
             else if (kind == PickupKind.Tire)
             {
                 var q = Quaternion.Euler(0, 0, 90); Geo.Obj("r", Geo.Cylinder(.95f, .5f, 18), Assets.Flat(0x1B2026), vis, Vector3.zero, q); Geo.Obj("s", Geo.Cylinder(.97f, .16f, 18), Assets.Flat(0x2C333B), vis, Vector3.zero, q); Geo.Obj("h", Geo.Cylinder(.56f, .54f, 14), glow, vis, Vector3.zero, q); Geo.Obj("n", Geo.Cylinder(.24f, .6f, 8), Assets.Flat(0x39444F), vis, Vector3.zero, q);

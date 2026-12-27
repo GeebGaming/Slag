@@ -21,11 +21,19 @@ namespace CrashCrew
         {   // credit what earlier versions of the game already recorded
             if (PlayerPrefs.GetInt("career", 0) == 1) return; PlayerPrefs.SetInt("career", 1); int best = PlayerPrefs.GetInt("best", 0); PlayerPrefs.SetInt("c_bosses", best / RunState.Rows); PlayerPrefs.SetInt("c_runs", best > 0 ? 1 : 0);
         }
-        public static int Get(string stat) { Seed(); return PlayerPrefs.GetInt("c_" + stat, 0); }
+        static void Seed2()
+        {   // the counts added with Loot: credit wins, the Green Vale and all chrome ever earned from an older save
+            if (PlayerPrefs.GetInt("career2", 0) == 1) return; PlayerPrefs.SetInt("career2", 1); int heat = PlayerPrefs.GetInt("maxheat", 0), earned = PlayerPrefs.GetInt("chrome", 0); var v = GameTuning.I.vehicles; for (int i = 0; i < v.Length; i++) if (PlayerPrefs.GetInt("car" + i, 0) == 1) earned += v[i].unlockCost;
+            PlayerPrefs.SetInt("c_wins", heat); PlayerPrefs.SetInt("c_heat", heat); PlayerPrefs.SetInt("c_vale", PlayerPrefs.GetInt("vale", 0)); PlayerPrefs.SetInt("c_chrome", earned);
+        }
+        public static int Get(string stat) { Seed(); Seed2(); return PlayerPrefs.GetInt("c_" + stat, 0); }
         public static void Add(string stat, int n = 1)
         {
-            int was = Get(stat); PlayerPrefs.SetInt("c_" + stat, was + n); foreach (var m in All) if (m.stat == stat && was < m.goal && was + n >= m.goal) { Fresh.Add(m.gun); PlayerPrefs.Save(); HUD.Toast("NEW GUN UNLOCKED: " + GameTuning.I.weapons[(int)m.gun].name, Kit.Gold); AudioMan.UI("win", .7f); }
+            if (!Application.isPlaying || n <= 0) return; /* editor tests must not count */ int was = Get(stat); PlayerPrefs.SetInt("c_" + stat, was + n); foreach (var m in All) if (m.stat == stat && was < m.goal && was + n >= m.goal) { Fresh.Add(m.gun); PlayerPrefs.Save(); HUD.Toast("NEW GUN UNLOCKED: " + GameTuning.I.weapons[(int)m.gun].name, Kit.Gold); AudioMan.UI("win", .7f); }
+            Loot.Reached(stat, was, was + n);
         }
+        /// <summary>For counts that are a level reached, not a tally: lifts it to v, never lowers it.</summary>
+        public static void Raise(string stat, int v) { Add(stat, v - Get(stat)); }
         public static bool Unlocked(int w) { if (w < GameTuning.Base) return true; foreach (var m in All) if ((int)m.gun == w) return m.Done; return w < GameTuning.Guns; } // guns with no milestone are open from the start
         public static List<int> Exotics() { var l = new List<int>(); for (int i = GameTuning.Base; i < GameTuning.Guns; i++) if (Unlocked(i)) l.Add(i); return l; }
         /// <summary>The gun a car starts with. The garage lets you swap in anything you have unlocked.</summary>
@@ -80,6 +88,18 @@ namespace CrashCrew
                 default: Vector3 flat = tgt - m; float dy = flat.y; flat.y = 0; float time = Mathf.Clamp(flat.magnitude / w.speed, .5f, 2); Orb.Fire(this, w, m, flat / time + Vector3.up * (dy / time + .5f * w.gravity * time), queuedMult); AudioMan.Play(w.sfx, m, 1, 1, 130); FX.Flare(m, new Color(.7f, .4f, 1), 400, 24); break;
             }
         }
+        /// <summary>Shots a railgun holds at a level.</summary>
+        public static int RailShots(int lv) { var s = GameTuning.I.railShots; return s == null || s.Length == 0 ? 2 : s[Mathf.Clamp(lv - 1, 0, s.Length - 1)]; }
+        /// <summary>How far the railgun has charged, 0 to 1.</summary>
+        public float RailCharge { get { return queued > 0 && queuedId == WeaponId.Railgun ? Mathf.Clamp01(1 - (queueNext - Now) / Mathf.Max(.01f, GameTuning.I.railCharge)) : 0; } }
+        float coilHeat, coilFx;
+        /// <summary>The coils light up from the breech to the muzzle while it charges, pull sparks in, and cool off after the shot.</summary>
+        void Coils(float dt)
+        {
+            float k = RailCharge; bool on = queued > 0 && queuedId == WeaponId.Railgun; coilHeat = on ? k : Mathf.Max(0, coilHeat - dt * 1.4f); int n = weapon.cells.Length;
+            for (int i = 0; i < n; i++) { var m = coilHeat * n > i + .02f ? GunShapes.CoilLit : GunShapes.CoilDim; if (weapon.cells[i] && weapon.cells[i].sharedMaterial != m) weapon.cells[i].sharedMaterial = m; }
+            if (!on || (coilFx -= dt) > 0) return; coilFx = .05f; var c = weapon.Muzzle(0); var o = Random.onUnitSphere * (.5f + .9f * k); FX.Mote(c + o, -o * 4 + car.Body.linearVelocity, Rail, .24f); FX.Glint(c, Rail, (.3f + 1.1f * k) * (manned ? .45f : 1));
+        }
         /// <summary>Extra wear on the tire nearest to a point.</summary>
         public void Shred(Vector3 point, float amount, Vehicle by) { if (!Alive) return; int w = NearestWheel(transform.InverseTransformPoint(point), true); if (w < 0) return; tires[w].wear += amount; if (tires[w].wear >= tires[w].limit) BlowTire(w, by); }
     }
@@ -88,7 +108,7 @@ namespace CrashCrew
     public class SawBlade : MonoBehaviour
     {
         Vehicle owner; WeaponDef w; Vector3 vel; float mult, t, fx; int bounces; Transform disc; readonly Dictionary<Vehicle, float> cut = new Dictionary<Vehicle, float>();
-        public static SawBlade Fire(Vehicle o, WeaponDef w, Vector3 p, Vector3 v, float mult) { var s = new GameObject("Saw blade").AddComponent<SawBlade>(); Highlights.Track(s.transform); s.owner = o; s.w = w; s.vel = v; s.mult = mult; s.bounces = w.bounces; s.transform.position = p; s.disc = Guns.Blade(s.transform, 1.05f); return s; }
+        public static SawBlade Fire(Vehicle o, WeaponDef w, Vector3 p, Vector3 v, float mult) { var s = new GameObject("Saw blade").AddComponent<SawBlade>(); Highlights.Track(s.transform); s.owner = o; s.w = w; s.vel = v; s.mult = mult; s.bounces = w.bounces; s.transform.position = p; s.disc = GunShapes.Blade(s.transform, 1.05f); return s; }
         void FixedUpdate() { Step(Time.fixedDeltaTime); }
         public void Step(float dt)
         {
@@ -126,46 +146,11 @@ namespace CrashCrew
         }
     }
 
-    /// <summary>Builds the unlockable guns from simple shapes, with lit parts so they read at night.</summary>
+    /// <summary>Shared pieces for the Singularity. The guns themselves are built in GunShapes.</summary>
     public static class Guns
     {
         static readonly Dictionary<string, Mesh> mesh = new Dictionary<string, Mesh>(); static Mesh M(string k, System.Func<Mesh> f) { if (!mesh.TryGetValue(k, out var m) || !m) mesh[k] = m = f(); return m; }
-        static Mesh Cyl(float a, float b, float h, int n = 14) { return M("c" + a + "/" + b + "/" + h + "/" + n, () => Geo.Cylinder(a, h, n, b)); } static Mesh Box(float x, float y, float z) { return M("b" + x + "/" + y + "/" + z, () => Geo.Box(new Vector3(x, y, z))); }
         public static Mesh Ring(float r, float w) { return M("r" + r + "/" + w, () => { const int A = 40, B = 8; var v = new List<Vector3>(); var n = new List<Vector3>(); var t = new List<int>(); for (int a = 0; a <= A; a++) for (int b = 0; b <= B; b++) { float u = a * 6.2832f / A, q = b * 6.2832f / B; var d = new Vector3(Mathf.Cos(u), 0, Mathf.Sin(u)); var k = d * Mathf.Cos(q) + Vector3.up * Mathf.Sin(q); v.Add(d * r + k * w * .5f); n.Add(k); } for (int a = 0; a < A; a++) for (int b = 0; b < B; b++) { int i = a * (B + 1) + b; t.AddRange(new[] { i, i + 1, i + B + 2, i, i + B + 2, i + B + 1 }); } var m = new Mesh { name = "Ring" }; m.SetVertices(v); m.SetNormals(n); m.SetTriangles(t, 0); m.RecalculateBounds(); return m; }); }
         static Material voidMat; public static Material Void { get { if (!voidMat) { voidMat = new Material(Assets.Lit) { name = "Void" }; voidMat.SetColor("_BaseColor", Color.black); voidMat.SetFloat("_Smoothness", 0); voidMat.SetFloat("_Grain", 0); } return voidMat; } }
-        const int Steel = 0x56616C, Dark = 0x232A32, Light = 0xAEB8C0;
-
-        public static Transform Blade(Transform parent, float r)
-        {
-            var d = new GameObject("Blade").transform; d.SetParent(parent, false); Part(d, Cyl(1, 1, 1, 20), Light, Vector3.zero, Quaternion.identity, 0, .7f).localScale = new Vector3(r * .8f, .07f, r * .8f); Part(d, Cyl(1, 1, 1, 12), 0xE0522A, Vector3.zero, Quaternion.identity).localScale = new Vector3(r * .28f, .12f, r * .28f); Part(d, Ring(.82f, .05f), 0xFF7A2A, Vector3.zero, Quaternion.identity, 4).localScale = Vector3.one * r;
-            for (int i = 0; i < 10; i++) { var q = Quaternion.Euler(0, i * 36, 0); Part(d, Box(.34f, .06f, .2f), Light, q * new Vector3(0, 0, r * .86f), q * Quaternion.Euler(0, 32, 0), 0, .7f); } return d;
-        }
-        static Transform Part(Transform p, Mesh m, int rgb, Vector3 at, Quaternion q, float glow = 0, float gloss = .55f) { return Geo.Obj("Part", m, Assets.Flat(rgb, glow, gloss), p, at, q).transform; }
-
-        public static WeaponRig Build(WeaponId id, Transform parent)
-        {
-            var w = new WeaponRig { id = id, root = new GameObject("Weapon_" + id).transform }; w.root.SetParent(parent, false); var r = w.root; var I = Quaternion.identity; var F = Quaternion.Euler(90, 0, 0); Part(r, Cyl(.52f, .42f, .18f, 16), Dark, Vector3.up * .09f, I); Part(r, Cyl(.2f, .2f, .22f, 10), Steel, Vector3.up * .26f, I);
-            switch (id)
-            {
-                case WeaponId.Flamer:
-                    for (int s = -1; s <= 1; s += 2) { Part(r, Cyl(.2f, .2f, .95f), 0xB8402A, new Vector3(s * .25f, .5f, -.45f), F); Part(r, Cyl(.2f, .1f, .1f), Dark, new Vector3(s * .25f, .5f, .07f), F); Part(r, Box(.06f, .06f, .5f), Light, new Vector3(s * .12f, .52f, .28f), Quaternion.Euler(0, s * -14, 0)); } Part(r, Box(.34f, .3f, .5f), Steel, new Vector3(0, .5f, .25f), I); Part(r, Cyl(.1f, .1f, .95f), Dark, new Vector3(0, .52f, .85f), F); Part(r, Cyl(.1f, .2f, .26f), Steel, new Vector3(0, .52f, 1.42f), F); Part(r, Cyl(.07f, .07f, .04f), 0xFF8A30, new Vector3(0, .52f, 1.55f), F, 6); Part(r, Cyl(.035f, .02f, .12f, 8), 0x50A0FF, new Vector3(0, .34f, 1.5f), I, 6); w.muzzles = new[] { new Vector3(0, .52f, 1.6f) }; break;
-                case WeaponId.Ripsaw:
-                    Part(r, Box(.5f, .26f, .9f), 0xD08A28, new Vector3(0, .46f, -.2f), I); for (int s = -1; s <= 1; s += 2) Part(r, Box(.1f, .12f, 1.6f), Steel, new Vector3(s * .42f, .5f, .55f), I); Part(r, Box(.94f, .1f, .12f), Steel, new Vector3(0, .5f, 1.3f), I); Part(r, Cyl(.16f, .16f, .5f), Dark, new Vector3(0, .66f, -.3f), Quaternion.Euler(0, 0, 90)); w.blade = Blade(r, .62f); w.blade.localPosition = new Vector3(0, .62f, .62f); w.muzzles = new[] { new Vector3(0, .55f, 1.6f) }; break;
-                case WeaponId.Tesla:
-                    Part(r, Cyl(.3f, .2f, 1), 0x8A4A30, Vector3.up * .78f, I); for (int i = 0; i < 5; i++) Part(r, Ring(.33f - i * .022f, .05f), i % 2 == 0 ? 0xD88A50 : 0x7FD0FF, Vector3.up * (.42f + i * .18f), I, i % 2 == 0 ? 0 : 3.5f); Part(r, Ring(.36f, .17f), Light, Vector3.up * 1.36f, I, 0, .8f); Part(r, M("ball", () => Geo.Puff()), 0x9CDCFF, Vector3.up * 1.42f, I, 5).localScale = Vector3.one * .42f; for (int s = -1; s <= 1; s += 2) { Part(r, Box(.1f, .9f, .1f), Steel, new Vector3(s * .46f, .62f, 0), Quaternion.Euler(0, 0, s * -8)); Part(r, Cyl(.05f, .05f, .2f, 8), 0x7FD0FF, new Vector3(s * .4f, 1.12f, 0), I, 4); } w.muzzles = new[] { new Vector3(0, 1.45f, 0) }; break;
-                case WeaponId.Laser:
-                    Part(r, Box(.46f, .34f, .8f), 0x39444F, new Vector3(0, .52f, -.2f), I); Part(r, Cyl(.13f, .13f, 1.5f), Steel, new Vector3(0, .56f, .75f), F); Part(r, Cyl(.2f, .2f, .14f), Dark, new Vector3(0, .56f, 1.5f), F); Part(r, Cyl(.08f, .08f, .05f), 0xFF3A2A, new Vector3(0, .56f, 1.58f), F, 6);
-                    for (int i = 0; i < 3; i++) Part(r, Ring(.18f, .04f), 0xFF5A3A, new Vector3(0, .56f, .35f + i * .35f), F, 3); break;
-                case WeaponId.NailGun:
-                    Part(r, Box(.5f, .4f, .7f), 0xC98A2A, new Vector3(0, .5f, -.15f), I); Part(r, Box(.3f, .24f, 1.1f), Steel, new Vector3(0, .54f, .6f), I); Part(r, Cyl(.24f, .24f, .5f, 10), Dark, new Vector3(0, .22f, -.15f), Quaternion.Euler(0, 0, 90)); Part(r, Box(.06f, .06f, .3f), Light, new Vector3(0, .7f, 1.05f), I, 2); break;
-                case WeaponId.TowHook:
-                    Part(r, Box(.42f, .3f, .9f), 0x2F5F7A, new Vector3(0, .5f, -.1f), I); Part(r, Cyl(.07f, .07f, 1.6f), Light, new Vector3(0, .62f, .8f), F, 0, .8f); for (int s = -1; s <= 1; s += 2) Part(r, Box(.05f, .05f, .35f), Light, new Vector3(s * .12f, .62f, 1.55f), Quaternion.Euler(0, s * 30, 0)); Part(r, Cyl(.3f, .3f, .28f, 14), Dark, new Vector3(0, .5f, -.6f), Quaternion.Euler(0, 0, 90)); break;
-                case WeaponId.Railgun:
-                    Part(r, Box(.5f, .36f, 1), 0x39444F, new Vector3(0, .52f, -.35f), I); Part(r, Box(.3f, .2f, .5f), Light, new Vector3(0, .78f, -.3f), I); for (int s = -1; s <= 1; s += 2) Part(r, Box(.1f, .24f, 2.3f), Steel, new Vector3(s * .16f, .52f, 1.15f), I); Part(r, Box(.08f, .06f, 2.2f), 0x7FFFE6, new Vector3(0, .52f, 1.15f), I, 4.5f); for (int i = 0; i < 4; i++) Part(r, Box(.5f, .34f, .12f), Dark, new Vector3(0, .52f, .4f + i * .5f), I); Part(r, Cyl(.1f, .1f, .12f, 10), 0x7FFFE6, new Vector3(0, .9f, -.3f), I, 4); w.muzzles = new[] { new Vector3(0, .52f, 2.35f) }; break;
-                default:
-                    Part(r, Cyl(.46f, .3f, .5f), 0x39444F, new Vector3(0, .5f, 0), Quaternion.Euler(52, 0, 0)); Part(r, Cyl(.3f, .42f, .62f), Steel, new Vector3(0, .82f, .42f), Quaternion.Euler(52, 0, 0)); Part(r, Ring(.42f, .09f), 0xB070FF, new Vector3(0, 1.02f, .67f), Quaternion.Euler(52, 0, 0), 5); Part(r, Ring(.34f, .05f), 0xFFD9A0, new Vector3(0, .9f, .52f), Quaternion.Euler(52, 0, 0), 4); Part(r, M("ball", () => Geo.Puff()), 0x0A0810, new Vector3(0, .99f, .62f), I).localScale = Vector3.one * .56f; for (int s = -1; s <= 1; s += 2) Part(r, Box(.1f, .5f, .5f), Dark, new Vector3(s * .46f, .6f, .1f), I); w.muzzles = new[] { new Vector3(0, 1.15f, .85f) }; break;
-            }
-            return w;
-        }
     }
 }

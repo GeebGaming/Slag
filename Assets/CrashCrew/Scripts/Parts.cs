@@ -24,7 +24,8 @@ namespace CrashCrew
         static Mesh Build(List<List<V>> polys, Vector3 origin, string name)
         {
             var v = new List<Vector3>(); var n = new List<Vector3>(); var u = new List<Vector2>(); var t = new List<int>();
-            foreach (var p in polys) { if (p.Count < 3) continue; int s = v.Count; foreach (var q in p) { v.Add(q.p - origin); n.Add(q.n); u.Add(q.u); } for (int i = 2; i < p.Count; i++) { t.Add(s); t.Add(s + i - 1); t.Add(s + i); } }
+            var seen = new Dictionary<(Vector3, Vector3, float), int>(); var id = new List<int>(); // points that agree are shared, so curved bodywork stays smooth when a dent recalculates the light
+            foreach (var p in polys) { if (p.Count < 3) continue; id.Clear(); foreach (var q in p) { var k = (q.p, q.n, q.u.x); if (!seen.TryGetValue(k, out int s)) { seen[k] = s = v.Count; v.Add(q.p - origin); n.Add(q.n); u.Add(q.u); } id.Add(s); } for (int i = 2; i < p.Count; i++) { t.Add(id[0]); t.Add(id[i - 1]); t.Add(id[i]); } }
             var m = new Mesh { name = name }; m.SetVertices(v); m.SetNormals(n); m.SetUVs(0, u); m.SetTriangles(t, 0); m.RecalculateBounds(); return m;
         }
 

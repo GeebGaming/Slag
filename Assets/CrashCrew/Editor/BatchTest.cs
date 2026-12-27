@@ -143,6 +143,11 @@ namespace CrashCrew.EditorTools
                 var crate = GameObject.CreatePrimitive(PrimitiveType.Cube); crate.transform.position = new Vector3(0, -898.5f, 20); crate.transform.localScale = Vector3.one * 3; var d = crate.AddComponent<Destructible>(); d.hp = 40; Prop.Loosen(crate, 50, PropKind.Box); Physics.SyncTransforms(); me.target = null; me.charge[(int)WeaponId.Laser] = 3; float t0 = clock; Fire(me, 3, e => d.hp > 0);
                 b.AppendLine("LASER on a loose 3 m crate (40 hp) 20 m ahead: " + (d.hp <= 0 ? "burned through" : "still " + d.hp.ToString("0") + " hp") + " after " + (clock - t0).ToString("0.0") + " s"); Object.DestroyImmediate(crate); Clear();
             }
+            // nose to nose: the muzzle reaches into the rival, and both guns must still hit it
+            foreach (var gun in new[] { WeaponId.Laser, WeaponId.NailGun })
+            {
+                var b2 = new StringBuilder("POINT BLANK " + gun + ", damage in 1 s with the rival's middle"); foreach (float z in new[] { 2f, 3f, 4f, 5f, 6f }) { var me = Gunner((int)gun); var r = Dummy(new Vector3(0, -899.4f, z)); Physics.SyncTransforms(); me.target = r; Fire(me, 1, e => true); b2.Append(" " + z + " m: " + (r.maxHealth - r.health).ToString("0") + ","); Clear(); } b.AppendLine(b2.ToString());
+            }
             // nail gun: two rivals in a line, a third behind them
             {
                 var me = Gunner((int)WeaponId.NailGun); var a = Dummy(new Vector3(0, -899.4f, 25)); var c = Dummy(new Vector3(0, -899.4f, 33)); var e3 = Dummy(new Vector3(0, -899.4f, 41)); Physics.SyncTransforms(); me.target = a;

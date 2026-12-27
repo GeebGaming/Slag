@@ -8,22 +8,15 @@ namespace CrashCrew
     public class WeaponRig
     {
         public WeaponId id;
-        public Transform root, spinner, blade; public Vector3[] muzzles;
-        public List<Transform> elevations = new List<Transform>();
+        public Transform root, spinner, blade; public Vector3[] muzzles; public float spinRate = 1600;
+        /// <summary>The railgun's coils, back to front. They light up as it charges.</summary>
+        public MeshRenderer[] cells;
 
         public Vector3 Muzzle(int i)
         {
             if (muzzles != null) return root.TransformPoint(muzzles[i % muzzles.Length]);
-            switch (id)
-            {
-                case WeaponId.TwinGuns: return elevations[i % 2].TransformPoint(0, 0, 1.45f);
-                case WeaponId.Cannon: return elevations[0].TransformPoint(0, 0, 2.05f);
-                case WeaponId.Mortar: return elevations[0].TransformPoint(0, .95f, .9f);
-                case WeaponId.Rotary: return root.TransformPoint(0, .34f, 1.7f);
-                default:
-                    float s = i % 2 == 0 ? 1 : -1;
-                    return root.TransformPoint(s * (.36f + .17f * ((i / 2) % 3)), .28f + .2f * ((i / 6) % 2), .7f);
-            }
+            // the rocket pods and the missile rack: twelve tubes, left and right in turn
+            float s = i % 2 == 0 ? 1 : -1; return root.TransformPoint(s * (.36f + .17f * ((i / 2) % 3)), .28f + .2f * ((i / 6) % 2), .7f);
         }
     }
 
@@ -38,6 +31,8 @@ namespace CrashCrew
         /// <summary>Mouth of each exhaust pipe on the chassis, and the way it blows.</summary>
         public List<(Vector3 p, Vector3 dir)> pipes = new List<(Vector3, Vector3)>();
         public Material material;
+        /// <summary>The whole body before it is cut into panels, and the boost flame color (Loot, kind Flame; 0 is the standard blue).</summary>
+        public Mesh skin; public int flame;
         public Renderer[] renderers;
         /// <summary>Only the boss mech has these: where each weapon fires from (its arm guns), instead of a roof turret.</summary>
         public Dictionary<WeaponId, Transform> mounts;
@@ -99,6 +94,7 @@ namespace CrashCrew
             if (mats.TryGetValue(key, out var m) && m != null) return m;
             var alb = new Texture2D(16, 1, TextureFormat.RGBA32, false) { filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp };
             var em = new Texture2D(16, 1, TextureFormat.RGBA32, false) { filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp };
+            bool special = GameTuning.Special(paint, out var fin);
             for (int i = 0; i < 16; i++)
             {
                 Color c = Color.black, e = Color.black;
@@ -111,6 +107,7 @@ namespace CrashCrew
                 string n = i < colors.Length ? colors[i] : ""; bool tint = n == hullHex; if (!wreck) c = tint ? Assets.Weather(c, .9f) : Assets.Weather(c, .85f);
                 // alpha carries shine, emission alpha carries metal: glass, rubber, bare steel and clear-coated paint all answer light differently
                 c.a = wreck ? .12f : n == "123245" ? .97f : n == "171d26" ? .3f : n == "b6c4cc" || n == "485569" || n == "343e51" ? .62f : tint ? .84f : .6f; e.a = wreck ? .1f : n == "b6c4cc" ? .9f : n == "485569" || n == "343e51" ? .7f : tint ? .12f : 0;
+                if (tint && !wreck && special) { c = fin.metal > .5f ? paint : c; c.a = fin.shine; e = fin.glow; e.a = fin.metal; }
                 alb.SetPixel(i, 0, c); em.SetPixel(i, 0, e);
             }
             alb.Apply(); em.Apply();
@@ -134,16 +131,7 @@ namespace CrashCrew
         public static Material GunMat(int w) { var d = GameTuning.I.vehicles[w < 6 ? w : 0]; return Mat(d.hullHex, GameTuning.Hex(d.hullHex)); }
         public static WeaponRig BuildWeapon(WeaponId id, Transform parent, Material mat)
         {
-            Load(); if ((int)id >= GameTuning.Base) return Guns.Build(id, parent);
-            var w = new WeaponRig { id = id, root = new GameObject("Weapon_" + id).transform };
-            w.root.SetParent(parent, false);
-            foreach (var p in groups[GameTuning.I.weapons[(int)id].packGroup])
-            {
-                var t = Make(p, w.root, mat);
-                if (p.name.StartsWith("Elevation")) w.elevations.Add(t);
-                if (p.name == "Spinner") w.spinner = t;
-            }
-            return w;
+            Load(); return GunShapes.Build(id, parent, mat);
         }
 
         /// <summary>Which Deadlock body stands in for each car in the pack.</summary>
@@ -168,17 +156,17 @@ namespace CrashCrew
         /// <summary>Same parts and pivots as the pack cars, so physics, armor and turrets need no changes.</summary>
         static VehicleRig BuildKit(VehicleDef def, Transform parent, Material mat, int kit)
         {
-            var rig = new VehicleRig { root = new GameObject("Model").transform, material = mat }; rig.root.SetParent(parent, false); rig.body = new GameObject("Chassis").transform; rig.body.SetParent(rig.root, false); var mesh = Body(kit, def.hullHex); Make(new Part { name = "Body", mesh = mesh }, rig.body, mat); rig.bounds = mesh.bounds;
-            Mesh right = null, left = null; foreach (var p in groups["Viper"]) { if (p.name == "Wheel_0") right = Repaint(p.mesh, "e73329", def.hullHex); if (p.name == "Wheel_2") left = Repaint(p.mesh, "e73329", def.hullHex); } const float R = .5f;
+            var rig = new VehicleRig { root = new GameObject("Model").transform, material = mat }; rig.root.SetParent(parent, false); rig.body = new GameObject("Chassis").transform; rig.body.SetParent(rig.root, false); bool soft = Soft.Car(Title(def.name)); var mesh = Body(kit, def.hullHex); if (soft) mesh = Soft.Kit(mesh, PaintU("171d26")); Make(new Part { name = "Body", mesh = mesh }, rig.body, mat); rig.bounds = mesh.bounds;
+            Mesh right = null, left = null; foreach (var p in groups["Viper"]) { if (p.name == "Wheel_0") right = Repaint(p.mesh, "e73329", def.hullHex); if (p.name == "Wheel_2") left = Repaint(p.mesh, "e73329", def.hullHex); } if (soft) { right = Soft.Part(right, "Wheel"); left = Soft.Part(left, "Wheel"); } const float R = .5f;
             for (int i = 0; i < 4; i++) { bool r = i < 2; var pv = new Vector3(r ? 1.05f : -1.05f, R, i % 2 == 0 ? 1.5f : -1.5f); var w = Make(new Part { name = "Wheel_" + i, pivot = pv, mesh = r ? right : left }, rig.root, mat); w.localScale = Vector3.one * (R / right.bounds.extents.y); rig.wheels.Add(w); rig.pivots.Add(pv); rig.radii.Add(R); }
             rig.socket = Make(new Part { name = "RoofSocket", pivot = new Vector3(0, mesh.bounds.max.y - .03f, 0) }, rig.body, mat); int s = 0;
-            foreach (var p in groups[Title(def.name)]) { if (p.name == "Armor_Ram") rig.ram = Make(new Part { name = p.name, pivot = new Vector3(0, Mathf.Max(.56f, p.pivot.y), 2.4f), mesh = p.mesh }, rig.body, mat); else if (p.name.StartsWith("Armor_Side")) { rig.plates.Add(Make(new Part { name = p.name, pivot = new Vector3(Mathf.Sign(p.pivot.x) * 1.12f, .92f, p.pivot.z * 1.1f), mesh = p.mesh }, rig.body, mat)); s++; } }
+            foreach (var p in groups[Title(def.name)]) { if (p.name == "Armor_Ram") rig.ram = Make(new Part { name = p.name, pivot = new Vector3(0, Mathf.Max(.56f, p.pivot.y), 2.4f), mesh = soft ? Soft.Part(p.mesh, p.name) : p.mesh }, rig.body, mat); else if (p.name.StartsWith("Armor_Side")) { rig.plates.Add(Make(new Part { name = p.name, pivot = new Vector3(Mathf.Sign(p.pivot.x) * 1.12f, .92f, p.pivot.z * 1.1f), mesh = soft ? Soft.Part(p.mesh, p.name) : p.mesh }, rig.body, mat)); s++; } }
             rig.renderers = rig.root.GetComponentsInChildren<Renderer>(); return rig;
         }
 
         public static VehicleRig BuildVehicle(VehicleDef def, Transform parent, Material mat, int kit = -1)
         {
-            Load(); if (def.name == MechBoss.Name) return MechBoss.Build(def, parent, mat); var rig = BuildCar(def, parent, mat, kit); Exhaust.Pipes(rig, def.name, IsCustom(def.name) ? -1 : kit); rig.renderers = rig.root.GetComponentsInChildren<Renderer>(); return rig;
+            Load(); if (def.name == MechBoss.Name) return MechBoss.Build(def, parent, mat); var rig = BuildCar(def, parent, mat, kit); var bd = rig.body.Find("Body"); if (bd) rig.skin = bd.GetComponent<MeshFilter>().sharedMesh; Exhaust.Pipes(rig, def.name, IsCustom(def.name) ? -1 : kit); rig.renderers = rig.root.GetComponentsInChildren<Renderer>(); return rig;
         }
         static VehicleRig BuildCar(VehicleDef def, Transform parent, Material mat, int kit)
         {
@@ -186,10 +174,11 @@ namespace CrashCrew
             var rig = new VehicleRig { root = new GameObject("Model").transform, material = mat };
             rig.root.SetParent(parent, false);
             rig.body = new GameObject("Chassis").transform; rig.body.SetParent(rig.root, false);
+            bool soft = Soft.Car(Title(def.name));
             foreach (var p in groups[Title(def.name)])
             {
                 bool wheel = p.name.StartsWith("Wheel");
-                var t = Make(p, wheel ? rig.root : rig.body, mat);
+                var t = Make(soft ? new Part { name = p.name, pivot = p.pivot, mesh = Soft.Part(p.mesh, p.name) } : p, wheel ? rig.root : rig.body, mat);
                 if (wheel) { rig.wheels.Add(t); rig.pivots.Add(p.pivot); rig.radii.Add(p.mesh.bounds.extents.y); }
                 else if (p.name == "RoofSocket") rig.socket = t;
                 else if (p.name == "Armor_Ram") rig.ram = t;

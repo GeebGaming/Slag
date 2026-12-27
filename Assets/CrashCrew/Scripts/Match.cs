@@ -30,7 +30,7 @@ namespace CrashCrew
             // a throwaway run keeps the HUD and pause screen working; it is never saved, so a campaign in progress is safe
             run = new RunState { seed = Random.Range(1, 99999999), car = car, paint = paint }; run.weapons[(int)T.vehicles[car].weapon] = 1; node = new MapNode { type = NodeType.Fight }; PlayerPrefs.SetInt("lastCar", car);
             DropArena(); SetArena(Arena.Build(matchArena)); arena.SpawnPickups(); arena.SpawnExtras(); Jumbotron.Build(arena); var spots = Spots(matchCars);
-            player = Vehicle.Spawn(T.vehicles[car], GameTuning.Paints[paint], spots[0] + Vector3.up * .6f, Inward(spots[0]), "YOU", true, new Mods(), run.MaxHealth, 0, MyKit(car)); player.starter = Career.Starter(car); player.Give(player.starter, 1); player.gameObject.AddComponent<PlayerDriver>(); Enlist(player);
+            player = Vehicle.Spawn(T.vehicles[car], GameTuning.Paint(paint), spots[0] + Vector3.up * .6f, Inward(spots[0]), "YOU", true, new Mods(), run.MaxHealth, 0, MyKit(car)); player.starter = Career.Starter(car); player.Give(player.starter, 1); player.gameObject.AddComponent<PlayerDriver>(); Enlist(player);
             var names = new List<string>(Drivers); int prev = car, half = matchCars / 2;
             for (int i = 1; i < matchCars; i++)
             {
@@ -38,7 +38,7 @@ namespace CrashCrew
                 var m = new Mods { damage = T.matchDamage[matchSkill], recharge = .9f + matchSkill * .15f }; var v = Vehicle.Spawn(T.vehicles[c], GameTuning.Paints[pc], spots[i] + Vector3.up * .6f, Inward(spots[i]), names[n], false, m, T.vehicles[c].armor * T.armorScale * T.matchArmor[matchSkill], team, c < PackModel.Kit.Length ? PackModel.Kit[c] : -1); /* the newer cars have no second body */
                 names.RemoveAt(n); v.Give((int)v.def.weapon, 1); if (matchSkill > 0 && Random.value < .12f * matchSkill) { v.starter = Random.Range(GameTuning.Base, GameTuning.Guns); v.Give(v.starter, 1); } var ai = v.gameObject.AddComponent<AIDriver>(); ai.Init(v, new EnemyKind { name = v.driver, near = AIDriver.Near(style), gun = true }); ai.style = style; ai.fireDelay = 3.2f - matchSkill * .7f; Enlist(v);
             }
-            enc = Encounter.CreateMatch(this); cam.target = player; cam.Snap(); Menu.I.Hide(); HUD.Show(true); HUD.I.Bind(player); AudioMan.Music("music_battle"); Highlights.Fight(arena); StartCoroutine(MatchIntro());
+            enc = Encounter.CreateMatch(this); cam.target = player; cam.Snap(); Menu.I.Hide(); HUD.Show(true); HUD.I.Bind(player); AudioMan.Music(Song(matchArena)); Highlights.Fight(arena); StartCoroutine(MatchIntro());
         }
         void Enlist(Vehicle v) { vehicles.Add(v); roster.Add(new Standing { name = v.driver, car = v.def.name, team = v.team, you = v.isPlayer, v = v }); }
         /// <summary>The body picked in the garage: -1 for the original car.</summary>
@@ -79,7 +79,7 @@ namespace CrashCrew
         {
             phase = Phase.Over; foreach (var s in roster) if (s.v && s.v.Alive) { s.kills = s.v.kills; s.damage = s.v.damageDealt; s.place = 1; }
             int alive = 0; foreach (var s in roster) if (s.place == 1) alive++; matchPlace = 1; foreach (var s in roster) if (s.you) matchPlace = win ? 1 : s.place;
-            roster.Sort((a, b) => a.place != b.place ? a.place.CompareTo(b.place) : b.damage.CompareTo(a.damage)); chromeEarned = Mathf.RoundToInt((run.kills * 4 + (win ? 25 : 0)) * (1 + .25f * matchSkill)); Chrome += chromeEarned; PlayerPrefs.Save(); HUD.Show(false); Highlights.Reel(() => Menu.I.MatchResults(win));
+            roster.Sort((a, b) => a.place != b.place ? a.place.CompareTo(b.place) : b.damage.CompareTo(a.damage)); chromeEarned = Mathf.RoundToInt((run.kills * 4 + (win ? 25 : 0)) * (1 + .25f * matchSkill)); Chrome += chromeEarned; Career.Add("chrome", chromeEarned); if (win) Career.Add("dm"); PlayerPrefs.Save(); HUD.Show(false); Highlights.Reel(() => Menu.I.MatchResults(win));
         }
     }
 

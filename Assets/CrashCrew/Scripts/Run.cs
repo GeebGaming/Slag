@@ -49,7 +49,22 @@ namespace CrashCrew
             U(E, "drone", "GUN DRONE", "A drone orbits your car and shoots rivals", m => m.drones += 1), U(E, "echo", "ECHO CHAMBER", "30% chance a weapon fires without using a charge", m => m.freeShot += .3f, 2), U(E, "leech", "OIL LEECH", "Repair 3% of all damage you deal", m => m.leech += .03f, 2), U(E, "rage", "REDLINE", "Deal up to 80% more damage as armor drops", m => m.rage += .8f, 2),
             U(E, "glass", "GLASS CHASSIS", "+60% damage, but 25% less armor", m => { m.damage += .6f; m.armor *= .75f; }, 2), U(E, "exec", "KILL SHOT", "+20% double damage chance, doubles become triples", m => { m.crit += .2f; m.critMult += 1; }, 1), U(E, "titan", "TITAN FRAME", "+50% armor and ramming, 8% slower", m => { m.armor += .5f; m.ram += .5f; m.speed -= .08f; }, 2),
         };
-        public static Upgrade Get(string id) { foreach (var u in All) if (u.id == id) return u; return All[0]; }
+        /// <summary>Cards that join the pool once their milestone is reached (Loot, kind Card, same order).</summary>
+        public static readonly Upgrade[] Earned =
+        {
+            U(C, "tank", "FULL TANK", "Turbo refills 50% faster, +5% top speed", m => { m.turbo += .5f; m.speed += .05f; }, 2),
+            U(R, "brick", "BRICK WALL", "+20% armor, and rivals that ram you take some of it back", m => { m.armor += .2f; m.thorns += .5f; }, 2),
+            U(R, "cuts", "CLEAN CUTS", "+15% weapon damage and +10% chance to deal double damage", m => { m.special += .15f; m.crit += .1f; }, 2),
+            U(R, "lucky", "LUCKY NUT", "Better upgrades turn up more often, +20% scrap", m => { m.luck += .1f; m.scrap += .2f; }, 2),
+            U(E, "war", "WAR MACHINE", "A gun drone, and every weapon holds one more charge", m => { m.drones += 1; m.charges += 1; }, 1),
+            U(E, "core", "MELTER CORE", "Machine gun has a 20% chance to set rivals on fire, turbo leaves a trail of fire, and wrecks explode", m => { m.burn += .2f; m.trail += 1; m.blast += 20; }, 1),
+        };
+        /// <summary>Everything that can be offered. Daily runs leave earned cards out, so the road is the same for everyone.</summary>
+        public static Upgrade[] Pool(bool daily)
+        {
+            if (daily) return All; var l = new List<Upgrade>(All); for (int i = 0; i < Earned.Length; i++) { var k = Loot.Find(LootKind.Card, i); if (k != null && k.Done) l.Add(Earned[i]); } return l.ToArray();
+        }
+        public static Upgrade Get(string id) { foreach (var u in All) if (u.id == id) return u; foreach (var u in Earned) if (u.id == id) return u; return All[0]; }
         public static Color Tint(Rarity r) { return District.Rgb(r == Rarity.Common ? 0xABC3D6 : r == Rarity.Rare ? 0x50B5FF : 0xFFAE39); }
     }
 
@@ -62,7 +77,7 @@ namespace CrashCrew
         public Upgrade up; public int weapon = -1; public int price;
         public Rarity Rarity { get { return up != null ? up.rarity : Rarity.Rare; } }
         public string Name { get { return up != null ? up.name : GameTuning.I.weapons[weapon].name; } }
-        public string Text(RunState r) { if (up != null) return up.text; int l = r.weapons[weapon]; return l == 0 ? "New weapon. " + GameTuning.I.weapons[weapon].blurb + "." : "Level " + l + " to " + (l + 1) + ": +35% damage" + (l == 1 ? ", +1 charge" : "") + "."; }
+        public string Text(RunState r) { if (up != null) return up.text; int l = r.weapons[weapon]; return l == 0 ? "New weapon. " + GameTuning.I.weapons[weapon].blurb + "." : "Level " + l + " to " + (l + 1) + ": +35% damage" + (weapon == (int)WeaponId.Railgun ? (Vehicle.RailShots(l + 1) > Vehicle.RailShots(l) ? ", holds " + Vehicle.RailShots(l + 1) + " shots" : "") : l == 1 ? ", +1 charge" : "") + "."; }
         public string Tag(RunState r) { if (up == null) return r.weapons[weapon] == 0 ? "WEAPON" : "WEAPON UPGRADE"; int n = r.Count(up.id); return up.rarity.ToString().ToUpper() + (n > 0 ? "   ·   OWNED x" + n : ""); }
     }
 
@@ -78,7 +93,7 @@ namespace CrashCrew
         public int Depth { get { return act * Rows + Mathf.Max(0, row); } }
         public int Count(string id) { int n = 0; foreach (var u in ups) if (u == id) n++; return n; }
         public int WeaponCount { get { int n = 0; foreach (int l in weapons) if (l > 0) n++; return n; } }
-        public Mods Build() { var m = new Mods(); foreach (var u in ups) Upgrade.Get(u).apply(m); m.speed = Mathf.Max(.6f, m.speed); return m; }
+        public Mods Build() { var m = new Mods(); foreach (var u in ups) Upgrade.Get(u).apply(m); if (coop == 0 && GameTuning.I.vehicles[car].perk == "rich") m.scrap += .3f; m.speed = Mathf.Max(.6f, m.speed); return m; }
         public float MaxHealth { get { return (coop > 0 ? Coop.VanDef.armor : GameTuning.I.vehicles[car].armor) * GameTuning.I.armorScale * Build().armor; } }
         public System.Random Rng(int salt) { unchecked { int h = seed; h = h * 486187739 + act; h = h * 486187739 + row * 7 + col; h = h * 486187739 + salt + (finale ? 7777 : 0); h ^= h >> 13; h *= 1540483477; h ^= h >> 15; return new System.Random(h); } }
 
@@ -86,7 +101,7 @@ namespace CrashCrew
         /// <summary>One random upgrade at the given rarity luck, never one already at its max copies. Null if nothing is left to give.</summary>
         public Offer Prize(float luck, int salt = 4343) { foreach (var o in Offers(6, salt, luck)) if (o.up != null) return o;
             // the roll found nothing at the rarity it wanted (late in a big run): any upgrade that still has room, best rarity first
-            var left = new List<Upgrade>(); foreach (var u in Upgrade.All) if (Count(u.id) < u.max) left.Add(u); if (left.Count == 0) return null; var best = left[0].rarity; foreach (var u in left) if (u.rarity > best) best = u.rarity; left.RemoveAll(u => u.rarity != best); return new Offer { up = left[Rng(salt + 1).Next(left.Count)] }; }
+            var left = new List<Upgrade>(); foreach (var u in Upgrade.Pool(daily)) if (Count(u.id) < u.max) left.Add(u); if (left.Count == 0) return null; var best = left[0].rarity; foreach (var u in left) if (u.rarity > best) best = u.rarity; left.RemoveAll(u => u.rarity != best); return new Offer { up = left[Rng(salt + 1).Next(left.Count)] }; }
         public void Take(Offer o) { if (o.up != null) ups.Add(o.up.id); else weapons[o.weapon]++; }
         public void Heal(float f) { hp = Mathf.Clamp(hp + f, .05f, 1); for (float k = f; k > .05f; k -= .12f) panels &= panels - 1; }
         /// <summary>Damage carried between fights, one bit per tire or body panel.</summary>
@@ -94,7 +109,7 @@ namespace CrashCrew
 
         public List<Offer> Offers(int count, int salt, float luck, bool weaponFirst = false)
         {
-            var r = Rng(salt); var l = new List<Offer>(); luck += Build().luck;
+            var r = Rng(salt); var l = new List<Offer>(); luck += Build().luck; var pool = Upgrade.Pool(daily);
             for (int guard = 0; l.Count < count && guard < 400; guard++)
             {
                 Offer o; if (weaponFirst && l.Count == 0 || r.NextDouble() < .17)
@@ -103,7 +118,7 @@ namespace CrashCrew
                 }
                 else
                 {
-                    double x = r.NextDouble() + luck; var want = x > 1.03 - act * .03 ? Rarity.Epic : x > .68 - act * .05 ? Rarity.Rare : Rarity.Common; var u = Upgrade.All[r.Next(Upgrade.All.Length)]; if (u.rarity != want || Count(u.id) >= u.max) { if (guard < 300) { guard++; } if (u.rarity != want || Count(u.id) >= u.max) continue; } o = new Offer { up = u };
+                    double x = r.NextDouble() + luck; var want = x > 1.03 - act * .03 ? Rarity.Epic : x > .68 - act * .05 ? Rarity.Rare : Rarity.Common; var u = pool[r.Next(pool.Length)]; if (u.rarity != want || Count(u.id) >= u.max) { if (guard < 300) { guard++; } if (u.rarity != want || Count(u.id) >= u.max) continue; } o = new Offer { up = u };
                 }
                 bool dup = false; foreach (var q in l) if (q.up == o.up && q.weapon == o.weapon) dup = true; if (dup) continue;
                 o.price = Mathf.RoundToInt((o.up == null ? 70 : o.up.rarity == Rarity.Common ? 40 : o.up.rarity == Rarity.Rare ? 70 : 120) * (1 + act * .25f) * (.9f + (float)r.NextDouble() * .25f)); l.Add(o);
@@ -155,7 +170,7 @@ namespace CrashCrew
     {
         public string title, text; public Choice[] choices;
         static Choice Ch(string l, Func<RunState, System.Random, string> a, Func<RunState, bool> can = null) { return new Choice { label = l, act = a, can = can }; }
-        static string Give(RunState s, System.Random r, Rarity q) { for (int i = 0; i < 300; i++) { var u = Upgrade.All[r.Next(Upgrade.All.Length)]; if (u.rarity == q && s.Count(u.id) < u.max) { s.ups.Add(u.id); return "You got " + u.name + ". " + u.text + "."; } } s.scrap += 60; return "Nothing useful left, so you sold it for 60 scrap."; }
+        static string Give(RunState s, System.Random r, Rarity q) { var pool = Upgrade.Pool(s.daily); for (int i = 0; i < 300; i++) { var u = pool[r.Next(pool.Length)]; if (u.rarity == q && s.Count(u.id) < u.max) { s.ups.Add(u.id); return "You got " + u.name + ". " + u.text + "."; } } s.scrap += 60; return "Nothing useful left, so you sold it for 60 scrap."; }
 
         public static readonly RoadEvent[] All =
         {

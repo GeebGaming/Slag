@@ -8,7 +8,7 @@ using UnityEngine.UI;
 
 namespace CrashCrew
 {
-    public class Menu : MonoBehaviour
+    public partial class Menu : MonoBehaviour
     {
         public static Menu I; public Canvas canvas; RectTransform page; Button first; Action back; GameObject lastSel;
 
@@ -23,24 +23,16 @@ namespace CrashCrew
         [NonSerialized] public bool showroom;
         RectTransform New(Action onBack, float dim = 0)
         {
-            showroom = false; if (page) Destroy(page.gameObject); canvas.gameObject.SetActive(true); page = Kit.Fill(canvas.transform, "Page"); first = null; back = onBack; lastSel = null;
+            showroom = garage = flames = false; Loot.Try = null; relayout = null; if (page) Destroy(page.gameObject); canvas.gameObject.SetActive(true); page = Kit.Fill(canvas.transform, "Page"); first = null; back = onBack; lastSel = null;
             if (dim > 0) { var i = Kit.Fill(page, "Dim").gameObject.AddComponent<Image>(); i.color = new Color(.025f, .051f, .09f, Mathf.Min(.95f, dim + .12f)); } return page;
         }
-        static Sprite shadeSprite;
-        /// <summary>A horizontal fade, solid on the left and gone by the right edge: one texture, filtered, so there are no steps.</summary>
-        static Sprite Shade()
-        {
-            if (shadeSprite) return shadeSprite; const int W = 256; var t = new Texture2D(W, 1, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear, name = "Menu shade" }; var px = new Color32[W];
-            for (int x = 0; x < W; x++) { float u = x / (W - 1f), a = 1 - Mathf.SmoothStep(0, 1, Mathf.InverseLerp(.38f, 1, u)); px[x] = new Color32(255, 255, 255, (byte)Mathf.RoundToInt(a * 255)); }
-            t.SetPixels32(px); t.Apply(false, true); shadeSprite = Sprite.Create(t, new Rect(0, 0, W, 1), new Vector2(.5f, .5f), 100); return shadeSprite;
-        }
         void Focus(Button b) { first = b; if (EventSystem.current) { EventSystem.current.SetSelectedGameObject(null); EventSystem.current.SetSelectedGameObject(b.gameObject); } }
-        public void Hide() { if (page) Destroy(page.gameObject); page = null; canvas.gameObject.SetActive(false); back = null; if (EventSystem.current) EventSystem.current.SetSelectedGameObject(null); }
+        public void Hide() { showroom = garage = flames = false; Loot.Try = null; relayout = null; if (page) Destroy(page.gameObject); page = null; canvas.gameObject.SetActive(false); back = null; if (EventSystem.current) EventSystem.current.SetSelectedGameObject(null); }
 
         void Update()
         {
             if (page == null) return; var es = EventSystem.current; if (es.currentSelectedGameObject != null) lastSel = es.currentSelectedGameObject; else if (GameInput.GamepadActive || lastSel == null) es.SetSelectedGameObject(lastSel != null ? lastSel : first ? first.gameObject : null);
-            if (joinPage != null && joinPage == page) JoinTick(); else joinPage = null;
+            if (joinPage != null && joinPage == page) JoinTick(); else joinPage = null; if (garage && !G.paused) GarageKeys(); Relayout();
             if (back != null && GameInput.BackDown && !(G.paused)) { var b = back; AudioMan.UI("ui_move"); b(); }
         }
 
@@ -76,15 +68,6 @@ namespace CrashCrew
             var p1 = Coop.Driver; if (p1 == null) return; if (p1.pad != null ? p1.pad.startButton.wasPressedThisFrame : enter) { joinPage = null; AudioMan.UI("go"); G.NewCoopRun(); }
         }
 
-        public void Main()
-        {
-            New(null); var shade = Kit.Img(page, null, new Color(.01f, .02f, .04f, .78f), Kit.TL, Vector2.zero, new Vector2(1150, 1080)); shade.sprite = Shade(); shade.raycastTarget = false; /* one smooth fade behind the menu text; the derby stays bright on the right */ ChromeBadge(); for (int i = 0; i < 2; i++) Kit.Txt(page, i == 0 ? "CRASH" : "CREW", 190, Kit.Paper, Kit.TL, new Vector2(104, -40 - i * 200), new Vector2(900, 230), TextAnchor.MiddleLeft, true, true); Kit.Img(page, null, Kit.Amber, Kit.TL, new Vector2(112, -470), new Vector2(430, 10));
-            var saved = RunState.Load(); float y = -510; Button B(string s, Action a, bool p = false) { var b = Kit.Btn(page, s, Kit.TL, new Vector2(110, y), new Vector2(430, 57), a, p, 31, TextAnchor.MiddleLeft); y -= 63; return b; }
-            Button f = null; if (saved != null) f = B(saved.finale ? "CONTINUE   Final boss" : "CONTINUE   Act " + (saved.act + 1) + ", stop " + (saved.row + 2), G.Continue, true); var n = B("NEW RUN", CarSelect, saved == null); if (!Application.isMobilePlatform) B("CO-OP RUN", CoopJoin); /* one screen, one phone: co-op stays on PC */ B("DEATHMATCH", MatchSetup); B("DAILY RUN", () => { G.heat = 0; G.NewRun(int.Parse(DateTime.UtcNow.ToString("yyyyMMdd")), true); }); B("ARSENAL", Arsenal); B("CONTROLS", () => Controls(Main)); B("SETTINGS", () => Settings(Main)); B("QUIT", Application.Quit); Focus(f ? f : n);
-            Kit.Btn(page, "WATCH INTRO", Kit.TL, new Vector2(560, -510), new Vector2(240, 57), () => Intro.Play(G.ShowMenu), false, 26);
-            int best = PlayerPrefs.GetInt("best", 0); if (best > 0) Kit.Txt(page, "Best run: act " + (best / RunState.Rows + 1) + ", stop " + (best % RunState.Rows + 1), 28, Kit.Paper, Kit.TL, new Vector2(114, y - 2), new Vector2(600, 40), TextAnchor.MiddleLeft, false, true);
-        }
-
         /// <summary>Deathmatch options. The chosen car turns on the stand behind them.</summary>
         public void MatchSetup()
         {
@@ -106,35 +89,10 @@ namespace CrashCrew
             NewGuns(1310, -286); Focus(Kit.Btn(page, "REMATCH", Kit.TL, new Vector2(110, -790), new Vector2(360, 78), G.StartMatch, true)); Kit.Btn(page, "CHANGE SETUP", Kit.TL, new Vector2(486, -790), new Vector2(360, 78), () => { G.ShowMenu(); MatchSetup(); }); Kit.Btn(page, "MAIN MENU", Kit.TL, new Vector2(862, -790), new Vector2(360, 78), G.ShowMenu); if (Highlights.Count > 0) Kit.Btn(page, "WATCH HIGHLIGHTS", Kit.TL, new Vector2(1238, -790), new Vector2(420, 78), () => Highlights.Reel(() => MatchResults(win)));
         }
 
-        void CarSelect()
+        Button Option(float y, string label, Func<string> val, Action<int> step, float h = 70)
         {
-            New(Main); showroom = true; ChromeBadge(); int c = G.car; var d = GameTuning.I.vehicles[c]; bool own = GameManager.Unlocked(c); Kit.Img(page, "Tex/ui_panel", new Color(.025f, .051f, .09f, .9f), Kit.TL, new Vector2(70, -50), new Vector2(760, 982)); Header(d.name, d.role + "   ·   Starts with: " + GameTuning.I.weapons[Career.Starter(c)].name); if (Career.Exotics().Count > 0) Kit.Btn(page, "SWAP GUN", Kit.TL, new Vector2(566, -226), new Vector2(250, 58), () => { Career.NextStarter(c); G.ShowCar(); CarSelect(); }, false, 25);
-            bool dl = GameManager.MyKit(c) >= 0; if (c < PackModel.Kit.Length) Kit.Btn(page, dl ? "BODY: DEADLOCK" : "BODY: ORIGINAL", Kit.TL, new Vector2(566, -92), new Vector2(250, 58), () => { PlayerPrefs.SetInt("kit" + c, dl ? 0 : 1); G.ShowCar(); CarSelect(); }, false, 25); Kit.Txt(page, d.blurb, 32, Kit.Paper, Kit.TL, new Vector2(114, -232), new Vector2(Career.Exotics().Count > 0 ? 430 : 620, 90), TextAnchor.UpperLeft, false, true); float y = -345; if (d.perkText != "") { Kit.Txt(page, d.perkText, 23, Kit.Amber, Kit.TL, new Vector2(114, y + 8), new Vector2(680, 60), TextAnchor.UpperLeft, false, false); y -= 52; }
-            void Stat(string n, float v) { Kit.Txt(page, n, 28, Kit.Paper, Kit.TL, new Vector2(114, y), new Vector2(170, 34), TextAnchor.MiddleLeft, false, true); Kit.Img(page, null, new Color(0, 0, 0, .55f), Kit.TL, new Vector2(290, y - 8), new Vector2(400, 18)); Kit.Img(page, null, Kit.Amber, Kit.TL, new Vector2(290, y - 8), new Vector2(400 * Mathf.Clamp01(v), 18)); y -= 46; }
-            Stat("Armor", d.armor / 330); Stat("Speed", (d.topSpeed - 20) / 24); Stat("Handling", (d.turn - 1.2f) / 1.9f); Stat("Ramming", d.ram * Mathf.Sqrt(d.mass / 1500) / 2.5f);
-            y -= 20; Kit.Txt(page, "Paint", 28, Kit.Paper, Kit.TL, new Vector2(114, y), new Vector2(170, 44), TextAnchor.MiddleLeft, false, true); Button sel = null;
-            for (int i = 0; i < GameTuning.Paints.Length; i++)
-            {
-                int k = i; var im = Kit.Img(page, "Tex/ui_panel", Color.white, Kit.TL, new Vector2(290 + i % 10 * 50, y), new Vector2(44, 44)); im.raycastTarget = true; var b = im.gameObject.AddComponent<Button>(); var cb = b.colors; cb.normalColor = GameTuning.Paints[i]; cb.selectedColor = cb.highlightedColor = Color.Lerp(GameTuning.Paints[i], Color.white, .55f); b.colors = cb;
-                b.onClick.AddListener(() => { G.paint = k; PlayerPrefs.SetInt("paint" + G.car, k); G.ShowCar(); AudioMan.UI("ui_ok", .4f); foreach (Transform m in page) if (m.name == "PaintMark") ((RectTransform)m).anchoredPosition = new Vector2(290 + k * 50 + 10, im.rectTransform.anchoredPosition.y - 50); });
-            }
-            var mark = Kit.Img(page, null, Kit.Paper, Kit.TL, new Vector2(290 + G.paint * 50 + 10, y - 50), new Vector2(24, 5)); mark.name = "PaintMark"; y -= 96;
-            // car strip
-            for (int i = 0; i < GameTuning.I.vehicles.Length; i++)
-            {
-                int k = i; bool u = GameManager.Unlocked(i); var b = Kit.Btn(page, "", Kit.TL, new Vector2(110 + i % 5 * 124, y - i / 5 * 112), new Vector2(118, 104), () => { G.car = k; G.paint = PlayerPrefs.GetInt("paint" + k, GameTuning.StartPaint(k)); G.ShowCar(); CarSelect(); }); var ic = Kit.Img(b.transform, "Icons/car_" + i, u ? Color.white : new Color(.1f, .1f, .12f, .9f), Kit.CC, Vector2.zero, new Vector2(112, 70)); if (!u) Kit.Txt(b.transform, GameTuning.I.vehicles[i].unlockCost + " CHROME", 19, Kit.Amber, Kit.BC, new Vector2(0, 4), new Vector2(116, 24), TextAnchor.MiddleCenter, true, true); if (i == c) { Kit.Img(b.transform, null, Kit.Amber, Kit.BC, new Vector2(0, -2), new Vector2(150, 6)); sel = b; }
-            }
-            y -= 250; Button go = null; int mh = GameManager.MaxHeat; G.heat = Mathf.Min(G.heat, mh);
-            if (mh > 0) { Text ht = null; ht = Kit.Txt(page, "", 26, Kit.Paper, Kit.TL, new Vector2(114, y), new Vector2(330, 40), TextAnchor.MiddleLeft, false, true); void Show() { ht.text = "Heat " + G.heat + (G.heat > 0 ? ": tougher gang, +" + G.heat * 20 + "% chrome" : ": normal"); } Show(); Kit.Btn(page, "<", Kit.TL, new Vector2(560, y), new Vector2(60, 40), () => { G.heat = Mathf.Max(0, G.heat - 1); Show(); }, false, 26); Kit.Btn(page, ">", Kit.TL, new Vector2(630, y), new Vector2(60, 40), () => { G.heat = Mathf.Min(mh, G.heat + 1); Show(); }, false, 26); }
-            y -= 50; if (own) go = Kit.Btn(page, "START RUN", Kit.TL, new Vector2(110, y), new Vector2(402, 74), () => G.NewRun(UnityEngine.Random.Range(1, 99999999), false), true, 36);
-            else { go = Kit.Btn(page, (GameManager.Chrome >= d.unlockCost ? "UNLOCK: " : "NEEDS CHROME: ") + d.unlockCost, Kit.TL, new Vector2(110, y), new Vector2(402, 74), () => { if (GameManager.Buy(c)) { AudioMan.UI("win", .6f); CarSelect(); } }, true, 36); go.interactable = GameManager.Chrome >= d.unlockCost; }
-            Kit.Btn(page, "BACK", Kit.TL, new Vector2(524, y), new Vector2(200, 74), Main); Focus(go.interactable ? go : sel);
-        }
-
-        Button Option(float y, string label, Func<string> val, Action<int> step)
-        {
-            Kit.Txt(page, label, 34, Kit.Paper, Kit.TL, new Vector2(114, y), new Vector2(260, 70), TextAnchor.MiddleLeft, false, true); Text t = null; var b = Kit.Btn(page, val(), Kit.TL, new Vector2(470, y), new Vector2(400, 70), () => { step(1); t.text = val(); }); t = b.transform.Find("Label").GetComponent<Text>();
-            Kit.Btn(page, "<", Kit.TL, new Vector2(390, y), new Vector2(70, 70), () => { step(-1); t.text = val(); }); Kit.Btn(page, ">", Kit.TL, new Vector2(880, y), new Vector2(70, 70), () => { step(1); t.text = val(); }); return b;
+            Kit.Txt(page, label, 34, Kit.Paper, Kit.TL, new Vector2(114, y), new Vector2(260, h), TextAnchor.MiddleLeft, false, true); Text t = null; var b = Kit.Btn(page, val(), Kit.TL, new Vector2(470, y), new Vector2(400, h), () => { step(1); t.text = val(); }); t = b.transform.Find("Label").GetComponent<Text>();
+            Kit.Btn(page, "<", Kit.TL, new Vector2(390, y), new Vector2(70, h), () => { step(-1); t.text = val(); }); Kit.Btn(page, ">", Kit.TL, new Vector2(880, y), new Vector2(70, h), () => { step(1); t.text = val(); }); return b;
         }
         // ---- run screens
         static readonly string[] Icon = { "fight", "elite", "event", "shop", "repair", "crate", "boss", "range" }; static readonly string[] TypeName = { "Fight", "Elite fight", "Unknown", "Scrapyard shop", "Repair bay", "Supply crate", "BOSS", "Target range: smash every target in time for a rare prize" };
@@ -219,20 +177,10 @@ namespace CrashCrew
         public void Result(string title, string text) { Outcome(title, text); }
         void Outcome(string title, string text) { New(null, .8f); Header(title); RunStrip(); Kit.Txt(page, text, 40, Kit.Paper, Kit.TL, new Vector2(114, -210), new Vector2(1150, 220), TextAnchor.UpperLeft); Focus(Kit.Btn(page, "DRIVE ON", Kit.TL, new Vector2(110, -450), new Vector2(400, 78), G.Leave, true)); }
 
-        /// <summary>Every unlockable gun, what it does and how close you are.</summary>
-        void Arsenal()
-        {
-            New(Main, .78f); Header("ARSENAL", "Guns you earn. Once unlocked they turn up in runs and deathmatch, and any car can start with one."); float y = -250;
-            foreach (var m in Career.All)
-            {
-                var w = GameTuning.I.weapons[(int)m.gun]; bool on = m.Done; Kit.Img(page, "Tex/ui_panel", on ? new Color(.12f, .19f, .28f, .95f) : new Color(.05f, .08f, .13f, .92f), Kit.TL, new Vector2(104, y), new Vector2(1180, 112)); Kit.Img(page, null, on ? Kit.Gold : new Color(1, 1, 1, .12f), Kit.TL, new Vector2(104, y), new Vector2(8, 112)); Kit.Img(page, "Icons/weapon_" + (int)m.gun, on ? Color.white : new Color(.17f, .22f, .3f, 1), Kit.TL, new Vector2(134, y - 10), new Vector2(122, 92));
-                Kit.Txt(page, w.name, 40, on ? Kit.Paper : Kit.Dim, Kit.TL, new Vector2(286, y - 10), new Vector2(480, 50), TextAnchor.MiddleLeft, true); Kit.Txt(page, w.blurb, 28, Kit.Dim, Kit.TL, new Vector2(286, y - 60), new Vector2(520, 40)); if (on) { Kit.Txt(page, "UNLOCKED", 32, Kit.Gold, Kit.TL, new Vector2(860, y - 30), new Vector2(390, 50), TextAnchor.MiddleRight, true); }
-                else { Kit.Txt(page, m.text, 28, Kit.Paper, Kit.TL, new Vector2(820, y - 12), new Vector2(430, 40), TextAnchor.MiddleRight); Kit.Img(page, null, new Color(1, 1, 1, .12f), Kit.TL, new Vector2(930, y - 66), new Vector2(230, 14)); Kit.Img(page, null, Kit.Amber, Kit.TL, new Vector2(930, y - 66), new Vector2(230f * m.Have / m.goal, 14)); Kit.Txt(page, m.Have + " / " + m.goal, 26, Kit.Paper, Kit.TL, new Vector2(1166, y - 54), new Vector2(84, 36), TextAnchor.MiddleRight, true); } y -= 124;
-            }
-            Focus(Kit.Btn(page, "BACK", Kit.TL, new Vector2(110, -900), new Vector2(300, 78), Main));
-        }
         /// <summary>Anything unlocked since the last results screen.</summary>
-        void NewGuns(float x, float y) { foreach (var g in Career.Fresh) { Kit.Img(page, "Tex/ui_panel", new Color(.12f, .19f, .28f, .95f), Kit.TL, new Vector2(x, y), new Vector2(560, 112)); Kit.Img(page, null, Kit.Gold, Kit.TL, new Vector2(x, y), new Vector2(8, 112)); Kit.Img(page, "Icons/weapon_" + (int)g, Color.white, Kit.TL, new Vector2(x + 24, y - 10), new Vector2(122, 92)); Kit.Txt(page, "NEW GUN UNLOCKED", 26, Kit.Gold, Kit.TL, new Vector2(x + 168, y - 12), new Vector2(380, 36), TextAnchor.MiddleLeft, true); Kit.Txt(page, GameTuning.I.weapons[(int)g].name, 42, Kit.Paper, Kit.TL, new Vector2(x + 168, y - 46), new Vector2(380, 54), TextAnchor.MiddleLeft, true); y -= 124; } Career.Fresh.Clear(); }
+        void NewGuns(float x, float y) { foreach (var g in Career.Fresh) { Kit.Img(page, "Tex/ui_panel", new Color(.12f, .19f, .28f, .95f), Kit.TL, new Vector2(x, y), new Vector2(560, 112)); Kit.Img(page, null, Kit.Gold, Kit.TL, new Vector2(x, y), new Vector2(8, 112)); Kit.Img(page, "Icons/weapon_" + (int)g, Color.white, Kit.TL, new Vector2(x + 24, y - 10), new Vector2(122, 92)); Kit.Txt(page, "NEW GUN UNLOCKED", 26, Kit.Gold, Kit.TL, new Vector2(x + 168, y - 12), new Vector2(380, 36), TextAnchor.MiddleLeft, true); Kit.Txt(page, GameTuning.I.weapons[(int)g].name, 42, Kit.Paper, Kit.TL, new Vector2(x + 168, y - 46), new Vector2(380, 54), TextAnchor.MiddleLeft, true); y -= 124; } Career.Fresh.Clear();
+            int room = 5; foreach (var i in Loot.Fresh) { bool more = room == 1 && Loot.Fresh.Count > 5; if (room-- <= 0) break; Kit.Img(page, "Tex/ui_panel", new Color(.12f, .19f, .28f, .95f), Kit.TL, new Vector2(x, y), new Vector2(560, 72)); Kit.Img(page, null, i.tint, Kit.TL, new Vector2(x, y), new Vector2(8, 72)); Kit.Txt(page, more ? "AND " + (Loot.Fresh.Count - 4) + " MORE IN THE ARSENAL" : "NEW " + Loot.Label(i.kind) + "   <color=#F5F1E6>" + i.name + "</color>", 28, Kit.Gold, Kit.TL, new Vector2(x + 28, y - 8), new Vector2(520, 56), TextAnchor.MiddleLeft, true); y -= 80; } Loot.Fresh.Clear();
+            var nx = Loot.Next(); if (nx != null && room > 0) Kit.Txt(page, "NEXT UNLOCK: <color=#F5F1E6>" + nx.name + "</color>   " + nx.how + "   " + nx.Have + " / " + nx.goal, 27, Kit.Gold, Kit.TL, new Vector2(x + 4, y - 4), new Vector2(560, 72), TextAnchor.UpperLeft); }
 
         void Controls(Action b)
         {
@@ -244,7 +192,7 @@ namespace CrashCrew
         void Settings(Action b)
         {
             New(b, .72f); Header("SETTINGS"); string P(float v) { return Mathf.RoundToInt(v * 100) + "%"; } float S(float v, int s) { v = Mathf.Round(v * 10 + s) / 10; return v > 1.01f ? 0 : v < -.01f ? 1 : v; }
-            Focus(Option(-222, "Master volume", () => P(AudioMan.MasterVol), s => AudioMan.MasterVol = S(AudioMan.MasterVol, s))); Option(-298, "Music", () => P(AudioMan.MusicVol), s => AudioMan.MusicVol = S(AudioMan.MusicVol, s)); Option(-374, "Screen shake", () => P(ChaseCamera.ShakeScale), s => ChaseCamera.ShakeScale = S(ChaseCamera.ShakeScale, s)); Option(-450, "Display", () => Screen.fullScreen ? "FULLSCREEN" : "WINDOWED", s => Screen.fullScreen = !Screen.fullScreen); Option(-526, "V-sync", () => QualitySettings.vSyncCount > 0 ? "ON" : "OFF", s => QualitySettings.vSyncCount = QualitySettings.vSyncCount > 0 ? 0 : 1); Option(-602, "Aim speed", () => P(GameInput.AimSpeed), s => GameInput.AimSpeed = Mathf.Clamp(Mathf.Round(GameInput.AimSpeed * 10 + s) / 10, .2f, 3)); Option(-678, "Aim up and down", () => GameInput.InvertY ? "INVERTED" : "NORMAL", s => GameInput.InvertY = !GameInput.InvertY); Option(-754, "Roof gun view", () => GameInput.ToggleTurret ? "TOGGLE" : "HOLD", s => GameInput.ToggleTurret = !GameInput.ToggleTurret); Option(-830, "Slow motion", () => SlowMo.Enabled ? "ON" : "OFF", s => SlowMo.Enabled = !SlowMo.Enabled); Kit.Btn(page, "BACK", Kit.TL, new Vector2(110, -930), new Vector2(300, 78), b);
+            Button Row(float y, string l, Func<string> val, Action<int> step) { return Option(y, l, val, step, 62); } Focus(Row(-222, "Master volume", () => P(AudioMan.MasterVol), s => AudioMan.MasterVol = S(AudioMan.MasterVol, s))); Row(-290, "Music", () => P(AudioMan.MusicVol), s => AudioMan.MusicVol = S(AudioMan.MusicVol, s)); Row(-358, "Screen shake", () => P(ChaseCamera.ShakeScale), s => ChaseCamera.ShakeScale = S(ChaseCamera.ShakeScale, s)); Row(-426, "Display", () => Screen.fullScreen ? "FULLSCREEN" : "WINDOWED", s => Screen.fullScreen = !Screen.fullScreen); Row(-494, "V-sync", () => QualitySettings.vSyncCount > 0 ? "ON" : "OFF", s => QualitySettings.vSyncCount = QualitySettings.vSyncCount > 0 ? 0 : 1); Row(-562, "Aim speed", () => P(GameInput.AimSpeed), s => GameInput.AimSpeed = Mathf.Clamp(Mathf.Round(GameInput.AimSpeed * 10 + s) / 10, .2f, 3)); Row(-630, "Aim up and down", () => GameInput.InvertY ? "INVERTED" : "NORMAL", s => GameInput.InvertY = !GameInput.InvertY); Row(-698, "Roof gun view", () => GameInput.ToggleTurret ? "TOGGLE" : "HOLD", s => GameInput.ToggleTurret = !GameInput.ToggleTurret); Row(-766, "Slow motion", () => SlowMo.Enabled ? "ON" : "OFF", s => SlowMo.Enabled = !SlowMo.Enabled); Row(-834, "Vibration", () => Haptics.Enabled ? "ON" : "OFF", s => Haptics.Enabled = !Haptics.Enabled); Kit.Btn(page, "BACK", Kit.TL, new Vector2(110, -930), new Vector2(300, 78), b);
         }
 
         public void PauseScreen()

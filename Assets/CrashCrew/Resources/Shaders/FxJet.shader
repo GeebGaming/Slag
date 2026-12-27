@@ -1,6 +1,6 @@
 Shader "CrashCrew/FxJet"
 {
-    Properties { _Power ("Power", Float) = 1 _Seed ("Seed", Float) = 0 _Gain ("Gain", Float) = 1 }
+    Properties { _Power ("Power", Float) = 1 _Seed ("Seed", Float) = 0 _Gain ("Gain", Float) = 1 _Tint ("Flame color (alpha 0 = standard blue)", Color) = (0,0,0,0) }
     SubShader
     {
         Tags { "Queue"="Transparent+5" "RenderType"="Transparent" "IgnoreProjector"="True" "DisableBatching"="True" }
@@ -12,7 +12,7 @@ Shader "CrashCrew/FxJet"
             #pragma fragment frag
             #pragma target 3.0
             #include "UnityCG.cginc"
-            float _Power, _Seed, _Gain;
+            float _Power, _Seed, _Gain; half4 _Tint;
             struct a { float4 v:POSITION; float3 n:NORMAL; float2 uv:TEXCOORD0; };
             struct v2f { float4 p:SV_POSITION; float3 w:TEXCOORD0; float3 n:TEXCOORD1; float2 uv:TEXCOORD2; float3 ax:TEXCOORD3; float ang:TEXCOORD4; };
             v2f vert(a i)
@@ -30,6 +30,7 @@ Shader "CrashCrew/FxJet"
                 float n = n2(float2(i.ang * 1.3 + _Seed * 17, y * 5 - fmod(_Time.y, 50) * 14)), edge = saturate((1 - y) * 1.7 - (n - .3) * .9 * y);
                 half3 sheath = lerp(half3(.05, .22, 1.0), half3(.1, .3, 1), smoothstep(.1, .5, y)); sheath = lerp(sheath, half3(1, .3, .04), smoothstep(.62, .84, y + (n - .5) * .25));
                 half3 hot = lerp(half3(1, 1, 1), half3(.35, .7, 1), smoothstep(.15, .95, y)) * (1 + .45 * sin(y * 24 - _Seed * 3) * (1 - y));
+                if (_Tint.a > .5) { half3 k = _Tint.rgb * _Tint.rgb; sheath = lerp(k, k * 1.15, y); hot = lerp(half3(1, 1, 1), lerp(_Tint.rgb, 1, .35), smoothstep(.05, .7, y)) * (1 + .45 * sin(y * 24 - _Seed * 3) * (1 - y)); }
                 half3 c = lerp(sheath * 2.1, hot * 2.6, core); float al = soft * edge * lerp(.85 * smoothstep(-.02, .1, y), 1, core) * _Power; return half4(c * al * _Gain, al * lerp(.45, .8, core));
             }
             ENDCG

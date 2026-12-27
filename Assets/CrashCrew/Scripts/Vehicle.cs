@@ -16,11 +16,11 @@ namespace CrashCrew
         public int[] level = new int[GameTuning.Guns]; public float[] charge = new float[GameTuning.Guns]; public int current = -1; public int mines; [System.NonSerialized] public int predators;
         public float heat; public bool overheated; public Vehicle target; public Vector3? aimPoint;
         public int Signature { get { return (int)def.weapon; } }
-        public int MaxCharge(int i) { return 2 + mods.charges + (level[i] >= 2 ? 1 : 0) + (Scavenged(i) ? 2 : 0); }
+        public int MaxCharge(int i) { return (i == (int)WeaponId.Railgun ? RailShots(level[i]) : 2 + (level[i] >= 2 ? 1 : 0)) + mods.charges + (Scavenged(i) ? 2 : 0); }
         /// <summary>In a deathmatch, weapons picked up off the floor carry ammo instead of recharging.</summary>
         public bool Scavenged(int i) { return GameManager.I && GameManager.I.match && i != (starter >= 0 ? starter : Signature); }
         public int Charges(int i) { return i < 0 || level[i] == 0 ? 0 : Mathf.FloorToInt(charge[i] + .001f); }
-        public void Give(int w, int lv) { level[w] = lv; charge[w] = 1.5f; if (current < 0) { current = w; Mount(w); } }
+        public void Give(int w, int lv) { level[w] = lv; charge[w] = isPlayer && w == (int)WeaponId.Railgun ? 2 : 1.5f; if (current < 0) { current = w; Mount(w); } }
         public Vector3 Center { get { return transform.position + transform.up * (rig.bounds.center.y * .9f); } }
         [System.NonSerialized] public bool fireMg;
 
@@ -58,7 +58,7 @@ namespace CrashCrew
             gunBox = b; return b;
         }
 
-        WeaponRig weapon; Material mat; AudioSource engine, skid, boost;
+        WeaponRig weapon; Material mat; EngineSound engine; AudioSource skid, boost;
         float mgNext, specNext, ramNext, burn, burnTick, smokeTick, spinSpeed, shield; Vehicle burner; int mgSide, queued, shotIndex; WeaponId queuedId; float queueNext, queuedMult; Vector3 recoil;
         int platesLost; float trailT; public float burnPower = 1;
 
@@ -78,8 +78,8 @@ namespace CrashCrew
             go.AddComponent<Rigidbody>(); v.car = go.AddComponent<CarController>(); v.car.Init(def, v.rig);
             v.car.speedMult = mods.speed; v.car.accelMult = mods.accel; v.car.turboMult = mods.turbo;
             v.maxHealth = v.health = hp; v.barrier = mods.barrier; v.mines = GameTuning.I.mineStart + mods.mines; v.predators = mods.predator > 0 ? 1 : 0; if (!player) v.car.turbo = 20; for (int i = 0; i < mods.drones; i++) Drone.Create(v, i); if (mods.flail > 0) Flail.Create(v);
-            v.engine = AudioMan.Loop(go, "engine", 55); v.skid = AudioMan.Loop(go, "skid", 45); v.boost = AudioMan.Loop(go, "turbo", 60);
-            v.InitParts(); v.shield = .5f; var ar = GameManager.I ? GameManager.I.arena : null; if (ar && ar.rig != null && ar.rig.headlights) Beams.Headlights(v.rig.body, v.rig.bounds, player); if (player) go.AddComponent<NearMiss>(); return v;
+            v.engine = new EngineSound(go, def.mass, player); v.skid = AudioMan.Loop(go, "skid", 45); v.boost = AudioMan.Loop(go, "turbo", 60);
+            v.InitParts(); if (player && def.name != Coop.VanDef.name) Loot.Dress(v.rig); v.shield = .5f; var ar = GameManager.I ? GameManager.I.arena : null; if (ar && ar.rig != null && ar.rig.headlights) Beams.Headlights(v.rig.body, v.rig.bounds, player); if (player) go.AddComponent<NearMiss>(); return v;
         }
 
         void Mount(int w)
@@ -123,40 +123,37 @@ namespace CrashCrew
             MachineGun();
             TickFire();
 
-            float rpm = Mathf.Abs(car.ForwardSpeed) / car.TopSpeed, gear = rpm * 3.2f, frac = gear - Mathf.Floor(Mathf.Min(gear, 2.99f));
-            float pitch = .55f + rpm * .55f + frac * .35f + (car.Grounded ? 0 : .25f);
-            engine.pitch = Mathf.Lerp(engine.pitch, AudioMan.Warp * pitch * Mathf.Lerp(1.2f, .8f, Mathf.InverseLerp(1100, 3400, def.mass)), dt * 8);
-            engine.volume = (isPlayer ? .24f : .32f) + Mathf.Abs(car.cmd.throttle) * .14f;
+            engine.Tick(Mathf.Abs(car.ForwardSpeed) / car.TopSpeed, Mathf.Abs(car.cmd.throttle), car.Grounded, car.Boosting, dt);
             skid.volume = Mathf.MoveTowards(skid.volume, car.Skidding ? .26f : 0, dt * 2); boost.volume = Mathf.MoveTowards(boost.volume, car.Boosting ? .5f : 0, dt * 4);
         }
 
         void AimTurret(float dt)
         {
-            if (weapon == null) return; kick = Mathf.Lerp(kick, 0, dt * 8);
+            if (weapon == null) return; kick = Mathf.Lerp(kick, 0, dt * 8); bool ray = weapon.id == WeaponId.Laser || weapon.id == WeaponId.Railgun; var from = weapon.root.position + (ray ? weapon.root.up * .56f : Vector3.zero); /* the beam must run straight out of the barrel, so the laser and the railgun aim from the barrel itself */
             if (manned)
             {
-                var want = Quaternion.LookRotation(aimHit - weapon.root.position, transform.up); if (weapon.id == WeaponId.Mortar) want = Quaternion.LookRotation(Vector3.ProjectOnPlane(aimHit - weapon.root.position, transform.up), transform.up);
+                var want = Quaternion.LookRotation(aimHit - from, transform.up); if (weapon.id == WeaponId.Mortar) want = Quaternion.LookRotation(Vector3.ProjectOnPlane(aimHit - weapon.root.position, transform.up), transform.up);
                 weapon.root.rotation = Quaternion.RotateTowards(weapon.root.rotation, want, dt * 900); recoil = Vector3.Lerp(recoil, Vector3.zero, dt * 9); weapon.root.localPosition = weapon.root.localRotation * recoil; Spin(dt); return;
             }
             Vector3 to = transform.forward;
-            if (target != null && target.Alive) to = target.Center - weapon.root.position;
-            else if (aimPoint.HasValue) to = aimPoint.Value - weapon.root.position;
+            if (target != null && target.Alive) to = target.Center - from;
+            else if (aimPoint.HasValue) to = aimPoint.Value - from;
             Vector3 l = transform.InverseTransformDirection(to);
             float yaw = Mathf.Atan2(l.x, l.z) * Mathf.Rad2Deg, pit = weapon.id == WeaponId.Mortar ? 0 : -Mathf.Atan2(l.y, new Vector2(l.x, l.z).magnitude) * Mathf.Rad2Deg;
-            var q = Quaternion.Euler(Mathf.Clamp(pit, -25, 8), yaw, 0);
-            weapon.root.localRotation = Quaternion.RotateTowards(weapon.root.localRotation, q, dt * 420);
+            var q = Quaternion.Euler(Mathf.Clamp(pit, ray ? -60 : -25, ray ? 35 : 8), yaw, 0);
+            weapon.root.localRotation = Quaternion.RotateTowards(weapon.root.localRotation, q, dt * (ray && queued > 0 ? 2400 : 420));
             recoil = Vector3.Lerp(recoil, Vector3.zero, dt * 9); weapon.root.localPosition = weapon.root.localRotation * recoil;
             Spin(dt);
         }
         void Spin(float dt)
         {
-            if (weapon.blade) weapon.blade.Rotate(0, (queued > 0 ? 1500 : 240) * dt, 0, Space.Self); if (weapon.spinner) { spinSpeed = Mathf.MoveTowards(spinSpeed, queued > 0 ? 1600 : 0, dt * 3000); weapon.spinner.Rotate(0, 0, spinSpeed * dt, Space.Self); }
+            if (weapon.blade) weapon.blade.Rotate(0, (queued > 0 ? 1500 : 240) * dt, 0, Space.Self); if (weapon.spinner) { spinSpeed = Mathf.MoveTowards(spinSpeed, queued > 0 ? weapon.spinRate : 0, dt * 3000); weapon.spinner.Rotate(0, 0, spinSpeed * dt, Space.Self); } if (weapon.cells != null) Coils(dt);
         }
 
         void MachineGun()
         {
             var T = GameTuning.I; if (!fireMg || !hasGun || overheated || Time.time < mgNext) return;
-            mgNext = Time.time + T.mgInterval; heat += T.mgHeat; if (heat >= 1) { heat = 1; overheated = true; if (isPlayer) AudioMan.UI("empty"); }
+            mgNext = Time.time + T.mgInterval; heat += T.mgHeat; if (heat >= 1) { heat = 1; overheated = true; if (isPlayer) AudioMan.UI("empty"); } if (isPlayer) Haptics.Tick(.22f);
             mgSide = -mgSide; if (mgSide == 0) mgSide = 1;
             Vector3 m = transform.TransformPoint(mgSide * rig.bounds.extents.x * .62f, Mathf.Lerp(rig.bounds.min.y, rig.bounds.max.y, .42f), rig.bounds.max.z + .2f);
             Vector3 dir = AimAssist(m, 11, T.mgRange); dir = Quaternion.Euler(Random.insideUnitSphere * .9f) * dir;
@@ -233,8 +230,8 @@ namespace CrashCrew
             if (queued > 0 || Now < specNext || !Alive || current < 0) return false;
             if (Charges(current) <= 0) { if (isPlayer) { AudioMan.UI("empty"); specNext = Now + .35f; for (int i = 1; i < GameTuning.Guns; i++) if (Charges((current + i) % GameTuning.Guns) > 0) { Select((current + i) % GameTuning.Guns); break; } } return false; }
             if (Random.value >= mods.freeShot) charge[current] -= 1;
-            var w = GameTuning.I.weapons[current]; queuedId = (WeaponId)current; queued = w.count + (w.count > 1 ? Mathf.RoundToInt(mods.extraShots * Mathf.Max(1, w.count / 6f)) : 0); shotIndex = 0; queuedTotal = queued; queueNext = Now + (queuedId == WeaponId.Rotary ? .25f : queuedId == WeaponId.Railgun ? .42f : 0);
-            queuedMult = (current == Signature && team == 0 ? GameTuning.I.signatureDamage : 1) * mods.special * mods.damage * (1 + .35f * (level[current] - 1)) * (manned ? GameTuning.I.mannedDamage : 1); specNext = Now + .45f; if (queuedId == WeaponId.Railgun) { AudioMan.Play("charge", Center, .9f, 1, 120); FX.Flare(weapon.Muzzle(0), Rail, 200, 16); } return true;
+            var w = GameTuning.I.weapons[current]; queuedId = (WeaponId)current; queued = w.count + (w.count > 1 ? Mathf.RoundToInt(mods.extraShots * Mathf.Max(1, w.count / 6f)) : 0); shotIndex = 0; queuedTotal = queued; queueNext = Now + (queuedId == WeaponId.Rotary ? .25f : queuedId == WeaponId.Railgun ? GameTuning.I.railCharge : 0);
+            queuedMult = (current == Signature && team == 0 ? GameTuning.I.signatureDamage : 1) * mods.special * mods.damage * (1 + .35f * (level[current] - 1)) * (manned ? GameTuning.I.mannedDamage : 1); specNext = Now + .45f; if (queuedId == WeaponId.Railgun) { AudioMan.Play("charge", Center, .9f, .45f / Mathf.Max(.2f, GameTuning.I.railCharge), 120); FX.Flare(weapon.Muzzle(0), Rail, 200, 16); } return true;
         }
 
         void FireQueued()
@@ -242,7 +239,7 @@ namespace CrashCrew
             var w = GameTuning.I.weapons[(int)queuedId]; queued--; queueNext = Now + w.interval; int i = shotIndex++;
             Vector3 m = weapon.Muzzle(i), dir; float range = w.aiMax + (manned ? 60 : 25); var target = manned ? null : this.target; var chase = manned ? lockOn : this.target;
             Vector3 tgt = target != null && target.Alive ? target.Center : manned ? aimHit : aimPoint ?? transform.position + transform.forward * 38;
-            if ((int)queuedId >= GameTuning.Base) { if (target != null && target.Alive && w.speed > 0) tgt += target.car.Body.linearVelocity * Mathf.Min(1.4f, (tgt - m).magnitude / w.speed) * .85f; FireExotic(w, i, m, tgt, chase); recoil = new Vector3(0, 0, queuedId == WeaponId.Railgun ? -.6f : queuedId == WeaponId.Flamer ? -.03f : -.15f); if (manned) kick = Mathf.Min(7, kick + (queuedId == WeaponId.Railgun ? 6 : queuedId == WeaponId.Flamer ? .12f : 1.2f)); return; }
+            if ((int)queuedId >= GameTuning.Base) { if (target != null && target.Alive && w.speed > 0) tgt += target.car.Body.linearVelocity * Mathf.Min(1.4f, (tgt - m).magnitude / w.speed) * .85f; FireExotic(w, i, m, tgt, chase); recoil = new Vector3(0, 0, queuedId == WeaponId.Railgun ? -.6f : queuedId == WeaponId.Flamer || queuedId == WeaponId.Laser ? -.03f : -.15f); if (manned) kick = Mathf.Min(7, kick + (queuedId == WeaponId.Railgun ? 6 : queuedId == WeaponId.Flamer || queuedId == WeaponId.Laser ? .12f : 1.2f)); return; }
             if (queuedId == WeaponId.Mortar)
             {
                 if (target != null && target.Alive) tgt += target.car.Body.linearVelocity * .9f; tgt += Random.insideUnitSphere * w.spread * i * (manned ? .45f : .8f); tgt.y = Mathf.Min(tgt.y, transform.position.y + 8);
@@ -346,7 +343,7 @@ namespace CrashCrew
             car.enabled = false; if (car.walker) car.walker.Collapse(); foreach (var c in GetComponents<BoxCollider>()) c.sharedMaterial = null; car.Body.linearDamping = .5f;
             gameObject.AddComponent<Wreck>();
             if (by == this) by = null; if (by != null) { by.kills++; by.Mend(by.mods.healOnKill); if (by.mods.blast > 0) Explode.Damage(Center, 9, by.mods.blast * by.mods.damage, 5, by, this, "Wreck"); }
-            GameManager.I.OnDeath(this, by, source);
+            if (by != null && by.isPlayer) SlowMo.Freeze(boss ? .12f : .06f); if (isPlayer || boss || by != null && by.isPlayer) AudioMan.Duck(.55f); GameManager.I.OnDeath(this, by, source);
         }
 
         /// <summary>The Dozer's blade: a loose crate or barrel it hits nose-first goes flying instead of sliding under it.</summary>
@@ -371,8 +368,8 @@ namespace CrashCrew
             o.Damage(dmg * mods.damage * (o.def.perk == "plow" ? .6f : 1), this, p, "Ramming"); if (o.mods.thorns > 0) Damage(dmg * o.mods.thorns * 1.2f, o, p, "Spite"); if (mods.ramHeal > 0) Mend(mods.ramHeal); if (mods.ramBlast > 0) { FX.Explosion(p, 4); Explode.Damage(p, 7, mods.ramBlast * mods.damage, 6, this, this, "Blast plow"); } o.car.Body.AddForce((to + Vector3.up * .35f) * Mathf.Min(9, closing * .25f), ForceMode.VelocityChange);
             // catching someone side-on at speed puts them on their roof
             float across = Mathf.Abs(Vector3.Dot(o.transform.right, to)), shove = (closing - 15) * across * Mathf.Clamp(def.mass / o.def.mass, .5f, 1.5f); if (shove > 0 && o.def.perk != "plow") { o.car.Body.AddForce(Vector3.up * Mathf.Min(6, shove * .4f), ForceMode.VelocityChange); o.car.Tumble(shove * .09f, Vector3.Cross(Vector3.up, to) * Mathf.Min(5.5f, shove * .38f)); }
-            FX.Sparks(p, Vector3.up, 24, 16); AudioMan.Play("crash", p, Mathf.Clamp01(rel / 28), Random.Range(.85f, 1.1f), 120);
-            if (isPlayer || o.isPlayer) ChaseCamera.Kick(Mathf.Clamp01(closing / 35));
+            FX.Sparks(p, Vector3.up, 24, 16); bool heavy = closing > GameTuning.I.heavyRam, mine = isPlayer || o.isPlayer; AudioMan.Play(heavy ? "crash_big" : "crash", p, heavy ? 1 : Mathf.Clamp01(rel / 28), Random.Range(.92f, 1.08f), heavy ? 160 : 120);
+            if (mine) ChaseCamera.Kick(Mathf.Clamp01(closing / 35)); if (mine && heavy) { AudioMan.Duck(.45f); SlowMo.Freeze(Mathf.Lerp(.05f, GameTuning.I.ramFreeze, (closing - GameTuning.I.heavyRam) / 20)); }
         }
     }
 

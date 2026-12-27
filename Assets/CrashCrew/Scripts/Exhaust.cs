@@ -6,8 +6,8 @@ namespace CrashCrew
     /// <summary>Torch flames out of a car's exhaust pipes while it boosts. They are parts of the car, so they can never trail behind or point the wrong way.</summary>
     public class Exhaust
     {
-        static Mesh mesh; static readonly int Power = Shader.PropertyToID("_Power"), Seed = Shader.PropertyToID("_Seed"), Gain = Shader.PropertyToID("_Gain");
-        readonly VehicleRig rig; readonly bool lit; Transform[] jets; MeshRenderer[] skins; Light glow; float amount, clock; readonly MaterialPropertyBlock look = new MaterialPropertyBlock();
+        static Mesh mesh; static readonly int Power = Shader.PropertyToID("_Power"), Seed = Shader.PropertyToID("_Seed"), Gain = Shader.PropertyToID("_Gain"), Tint = Shader.PropertyToID("_Tint");
+        readonly VehicleRig rig; readonly bool lit; Transform[] jets; MeshRenderer[] skins; Light glow; float amount, clock; Color tint = Color.clear; readonly MaterialPropertyBlock look = new MaterialPropertyBlock();
         public Exhaust(VehicleRig r, bool light) { rig = r; lit = light; }
 
         /// <summary>Finds the pipes on a car body, and bolts a pair on under the rear bumper when the model has none.</summary>
@@ -31,7 +31,7 @@ namespace CrashCrew
             for (int i = 0; i < jets.Length; i++)
             {
                 if (!jets[i]) continue; jets[i].gameObject.SetActive(true); float f = .86f + .28f * Mathf.PerlinNoise(clock * 19, i * 7.3f), kick = 1 + .35f * Mathf.Exp(-clock * 7);
-                jets[i].localScale = new Vector3(.25f, .25f, 2.7f * f * kick) * Mathf.Lerp(.35f, 1, amount); look.SetFloat(Power, amount); look.SetFloat(Seed, i * 3.7f + 1); look.SetFloat(Gain, FX.Night ? .75f : 1.25f); skins[i].SetPropertyBlock(look);
+                jets[i].localScale = new Vector3(.25f, .25f, 2.7f * f * kick) * Mathf.Lerp(.35f, 1, amount); look.SetFloat(Power, amount); look.SetFloat(Seed, i * 3.7f + 1); look.SetColor(Tint, tint); look.SetFloat(Gain, FX.Night ? .75f : 1.25f); skins[i].SetPropertyBlock(look);
             }
             if (glow) { glow.enabled = true; glow.intensity = (FX.Night ? 5 : 2.5f) * amount * (.8f + .4f * Mathf.PerlinNoise(clock * 21, 3)); }
         }
@@ -39,9 +39,9 @@ namespace CrashCrew
 
         void Build()
         {
-            if (!mesh) mesh = Cone(); jets = new Transform[rig.pipes.Count]; skins = new MeshRenderer[jets.Length]; var mid = Vector3.zero;
+            var fl = rig.flame > 0 ? Loot.Find(LootKind.Flame, rig.flame) : null; if (fl != null) { tint = fl.tint; tint.a = 1; } if (!mesh) mesh = Cone(); jets = new Transform[rig.pipes.Count]; skins = new MeshRenderer[jets.Length]; var mid = Vector3.zero;
             for (int i = 0; i < jets.Length; i++) { var g = Geo.Obj("Jet", mesh, Assets.Jet(), rig.body, rig.pipes[i].p, Quaternion.LookRotation(rig.pipes[i].dir, Mathf.Abs(rig.pipes[i].dir.y) > .9f ? Vector3.forward : Vector3.up)); jets[i] = g.transform; skins[i] = g.GetComponent<MeshRenderer>(); skins[i].shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; skins[i].receiveShadows = false; mid += rig.pipes[i].p + rig.pipes[i].dir * 1.7f; }
-            if (lit && jets.Length > 0) { glow = new GameObject("Jet light").AddComponent<Light>(); glow.transform.SetParent(rig.body, false); glow.transform.localPosition = mid / jets.Length + Vector3.up * .45f; glow.type = LightType.Point; glow.range = 9; glow.color = new Color(.45f, .62f, 1); glow.shadows = LightShadows.None; }
+            if (lit && jets.Length > 0) { glow = new GameObject("Jet light").AddComponent<Light>(); glow.transform.SetParent(rig.body, false); glow.transform.localPosition = mid / jets.Length + Vector3.up * .45f; glow.type = LightType.Point; glow.range = 9; glow.color = tint.a > 0 ? Color.Lerp(tint, Color.white, .25f) : new Color(.45f, .62f, 1); glow.shadows = LightShadows.None; }
         }
 
         /// <summary>Two closed cones along +Z, one unit long: the wide sheath, and the short hot core inside it.</summary>

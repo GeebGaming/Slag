@@ -27,7 +27,7 @@ namespace CrashCrew
             m.Quad(P(-1, -1, -1), P(-1, 1, -1), P(1, 1, -1), P(1, -1, -1), U(s.x, s.y)); m.Quad(P(1, -1, 1), P(1, 1, 1), P(-1, 1, 1), P(-1, -1, 1), U(s.x, s.y));
             m.Quad(P(-1, -1, 1), P(-1, 1, 1), P(-1, 1, -1), P(-1, -1, -1), U(s.z, s.y)); m.Quad(P(1, -1, -1), P(1, 1, -1), P(1, 1, 1), P(1, -1, 1), U(s.z, s.y));
             m.Quad(P(-1, 1, -1), P(-1, 1, 1), P(1, 1, 1), P(1, 1, -1), U(s.x, s.z)); m.Quad(P(-1, -1, 1), P(-1, -1, -1), P(1, -1, -1), P(1, -1, 1), U(s.x, s.z));
-            return m.Make("Box");
+            return Soft.NoteBox(m.Make("Box"), s);
         }
 
         /// <summary>Wedge rising toward +Z. Origin: bottom centre.</summary>
@@ -58,7 +58,7 @@ namespace CrashCrew
                 Vector3 a = m.v[m.t[i]], n = m.n[m.t[i]]; if (Mathf.Abs(n.y) < .99f) continue; float want = a.y; if (n.y * want >= 0) continue;
                 int tmp = m.t[i + 1]; m.t[i + 1] = m.t[i + 2]; m.t[i + 2] = tmp; for (int k = 0; k < 3; k++) m.n[m.t[i + k]] = -n;
             }
-            return m.Make("Cylinder");
+            return Soft.NoteDrum(m.Make("Cylinder"), r, h, top, seg);
         }
 
         static Mesh puff;
@@ -86,7 +86,7 @@ namespace CrashCrew
         public static GameObject Obj(string name, Mesh mesh, Material mat, Transform parent, Vector3 pos, Quaternion rot)
         {
             var go = new GameObject(name); go.transform.SetParent(parent, false); go.transform.localPosition = pos; go.transform.localRotation = rot;
-            go.AddComponent<MeshFilter>().sharedMesh = mesh; go.AddComponent<MeshRenderer>().sharedMaterial = mat; return go;
+            go.AddComponent<MeshFilter>().sharedMesh = Soft.Twin(mesh, mat); go.AddComponent<MeshRenderer>().sharedMaterial = mat; return go;
         }
     }
 }

@@ -255,7 +255,7 @@ namespace CrashCrew
         }
         void Touchdown(Vector3 up)
         {
-            var T = GameTuning.I; if (trickReady && player && Vector3.Angle(up, Vector3.up) < T.trickAngle) { Boost(T.trickBoost * (def.perk == "air" ? 1.5f : 1), T.trickKick, 1, Vector3.ProjectOnPlane(transform.forward, Vector3.up).normalized); HUD.Toast("TRICK!", Kit.Blue); if (Owner) Owner.Trick(); AudioMan.Play("turbo", transform.position, .7f, 1.4f); }
+            var T = GameTuning.I; if (trickReady && player && Vector3.Angle(up, Vector3.up) < T.trickAngle) { Boost(T.trickBoost * (def.perk == "air" ? 1.5f : 1), T.trickKick, 1, Vector3.ProjectOnPlane(transform.forward, Vector3.up).normalized); HUD.Toast("TRICK!", Kit.Blue); Career.Add("tricks"); if (Owner) Owner.Trick(); AudioMan.Play("turbo", transform.position, .7f, 1.4f); }
             trickReady = false;
         }
 

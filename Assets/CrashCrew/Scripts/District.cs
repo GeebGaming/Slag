@@ -17,6 +17,8 @@ namespace CrashCrew
         /// <summary>Building outlines for the radar: centre x, z, width, depth, yaw.</summary>
         public readonly List<(Vector2 at, Vector2 size, float yaw)> plan = new List<(Vector2, Vector2, float)>();
         readonly System.Random rnd; public float glow; public int wet = -1;
+        /// <summary>Rounds the edges of everything built from here on (Soft.Bevel).</summary>
+        public bool soft;
 
         public District(System.Random r) { rnd = r; }
         public static Color Rgb(int c) { return new Color32((byte)(c >> 16), (byte)(c >> 8), (byte)c, 255); }
@@ -28,6 +30,7 @@ namespace CrashCrew
         public void Piece(Vector3 at, Vector3 size, Quaternion rot, int rgb, int level = 0, float light = 0)
         {
             var key = (rgb, level, Mathf.RoundToInt(light * 10), Mathf.FloorToInt((at.x + 480) / 80) * 100 + Mathf.FloorToInt((at.z + 480) / 80)); if (!groups.TryGetValue(key, out var b)) groups[key] = b = new Batch(); var h = size / 2;
+            float thin = Mathf.Min(size.x, Mathf.Min(size.y, size.z)); if (soft && thin > (level > 0 ? .2f : .08f)) { Soft.Bevel(b.v, b.n, b.t, at, size, rot, Mathf.Min(thin * .3f, .28f), at.y - h.y < .02f); return; }
             for (int f = 0; f < 6; f++)
             {
                 if (f == 1 && at.y - h.y < .02f) continue; // nobody sees the underside
@@ -112,8 +115,10 @@ namespace CrashCrew
         /// <summary>Cheap tower for the skyline beyond the walls.</summary>
         public void Far(Vector3 p, Vector3 s, int rgb)
         {
+            bool was = soft; soft = false; // too far off to see an edge
             Box(p.x, p.y + s.y / 2, p.z, s.x, s.y, s.z, rgb, 1); Box(p.x, p.y + s.y + .6f, p.z, s.x * .5f, 1.6f, s.z * .5f, Shade(rgb, .75f), 1); float side = p.x > 0 ? -1 : 1, front = p.z > 0 ? -1 : 1;
             for (float y = 5; y < s.y - 2; y += 4.2f) { Box(p.x, p.y + y, p.z + front * s.z / 2, s.x - 2, 1.9f, .3f, Glass, 1); Box(p.x + side * s.x / 2, p.y + y, p.z, .3f, 1.9f, s.z - 2, Glass, 1); if (rnd.Next(2) == 0) Box(p.x + (rnd.Next(5) - 2) * s.x * .17f, p.y + y, p.z + front * (s.z / 2 + .1f), s.x * .15f, 1.6f, .3f, Bulb(), 1, glow * Dim()); if (rnd.Next(2) == 0) Box(p.x + side * (s.x / 2 + .1f), p.y + y, p.z + (rnd.Next(5) - 2) * s.z * .17f, .3f, 1.6f, s.z * .15f, Bulb(), 1, glow * Dim()); }
+            soft = was;
         }
 
         public void Post(float x, float z, float h, int bulb, float light)

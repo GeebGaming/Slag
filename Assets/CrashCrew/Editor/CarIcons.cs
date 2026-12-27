@@ -8,7 +8,7 @@ using UnityEngine.SceneManagement;
 namespace CrashCrew.EditorTools
 {
     /// <summary>Draws the garage icons for cars that do not have one yet, and a side-by-side still of the four new cars (DevBridge/new_cars.jpg).
-    /// Dev bridge: call CrashCrew.EditorTools.CarIcons.Run x</summary>
+    /// Dev bridge: call CrashCrew.EditorTools.CarIcons.Run x (Run all draws every icon again)</summary>
     public static class CarIcons
     {
         [MenuItem("Crash Crew/Draw Missing Car Icons")] static void Menu() { Debug.Log(Run("")); }
@@ -33,9 +33,9 @@ namespace CrashCrew.EditorTools
                 cam.orthographic = true; cam.aspect = 384f / 240;
                 for (int c = 0; c < T.vehicles.Length; c++)
                 {
-                    string path = "Assets/CrashCrew/Resources/Icons/car_" + c + ".png"; if (File.Exists(path)) continue;
+                    string path = "Assets/CrashCrew/Resources/Icons/car_" + c + ".png"; if (a != "all" && File.Exists(path)) continue;
                     var r = Build(c, Vector3.right * 40 * c, 128); var b = Box(r); cam.transform.rotation = Quaternion.Euler(24, 0, 0); cam.transform.position = b.center - cam.transform.forward * 20;
-                    cam.orthographicSize = Mathf.Max(b.extents.y * 1.25f, b.extents.x / cam.aspect * 1.12f) * 1.02f; var t = Shot(384, 240); File.WriteAllBytes(path, t.EncodeToPNG()); Object.DestroyImmediate(t); Object.DestroyImmediate(r.gameObject);
+                    cam.orthographicSize = Mathf.Max((b.extents.y * .914f + b.extents.z * .407f) * 1.03f, b.extents.x / cam.aspect * 1.05f); var t = Shot(384, 240); File.WriteAllBytes(path, t.EncodeToPNG()); Object.DestroyImmediate(t); Object.DestroyImmediate(r.gameObject);
                     AssetDatabase.ImportAsset(path); var src = (TextureImporter)AssetImporter.GetAtPath("Assets/CrashCrew/Resources/Icons/car_0.png"); var dst = (TextureImporter)AssetImporter.GetAtPath(path);
                     if (src && dst) { var s = new TextureImporterSettings(); src.ReadTextureSettings(s); dst.SetTextureSettings(s); dst.textureType = src.textureType; dst.spriteImportMode = src.spriteImportMode; dst.SaveAndReimport(); }
                     made.Append("car_" + c + " ");

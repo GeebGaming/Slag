@@ -40,6 +40,7 @@ namespace CrashCrew
         public WeaponId weapon;
         public float armor = 200, topSpeed = 34, accel = 24, turn = 2.4f, mass = 1500, ram = 1;
         public int unlockCost;
+        [Tooltip("Career count that unlocks the car instead of chrome (wins = beating a whole run). Empty for none.")] public string earn = "";
         [Tooltip("Built-in perk: air, drift, plow or nitro (see CarController and Vehicle). Empty for none.")] public string perk = "";
         [Tooltip("Paint job the car starts with (index into the paint list); -1 uses the car's own slot.")] public int paint = -1;
         [TextArea] public string perkText = "";
@@ -72,8 +73,8 @@ namespace CrashCrew
 
         /// <summary>Guns every player has, and the total with the ones milestones unlock.</summary>
         public const int Base = 6, Guns = 14;
-        /// <summary>Cars in the garage: the six in the saved asset and the four built in code (CustomCars.cs).</summary>
-        public const int Cars = 10;
+        /// <summary>Cars in the garage: the six in the saved asset and the five built in code (CustomCars.cs).</summary>
+        public const int Cars = 11;
         /// <summary>The paint a car has before the player picks one.</summary>
         public static int StartPaint(int car) { var v = I.vehicles; int p = car < v.Length ? v[car].paint : -1; return p >= 0 ? p : car % Paints.Length; }
         static readonly VehicleDef[] Extra =
@@ -86,6 +87,8 @@ namespace CrashCrew
                 blurb = "Six wheels and a blade. Hooks you, drags you in, and pushes you through a wall.", perkText = "PLOW BLADE: takes 40% less ramming damage, can't be rolled by a side hit, launches crates and barrels" },
             new VehicleDef { name = "FURNACE", role = "Hot rod", hullHex = "e73329", paint = 8, weapon = WeaponId.Flamer, armor = 210, topSpeed = 40, accel = 22, turn = 2.2f, mass = 1700, ram = 1.15f, unlockCost = 400, perk = "nitro",
                 blurb = "A bare V8 with a car around it. Slow off the line, terrifying flat out.", perkText = "NITRO: turbo refills 60% faster and boosts 12% harder" },
+            new VehicleDef { name = "KINGPIN", role = "Boss limo", hullHex = "e73329", paint = 8, weapon = WeaponId.Railgun, armor = 260, topSpeed = 38, accel = 23, turn = 2.1f, mass = 2500, ram = 1.25f, earn = "wins", perk = "rich",
+                blurb = "Magnus Vance's own limousine, railgun included. He won't be needing it.", perkText = "HUSH MONEY: wrecked rivals drop 30% more scrap in runs" },
         };
         static readonly WeaponDef[] Exotic =
         {
@@ -94,7 +97,7 @@ namespace CrashCrew
             new WeaponDef { name = "TESLA COIL", sfx = "zap", damage = 27, count = 4, interval = .17f, speed = 0, spread = 0, force = 1, recharge = 11, aiMin = 0, aiMax = 48, blurb = "Lightning jumps between rivals" },
             new WeaponDef { name = "RAILGUN", sfx = "rail", damage = 140, count = 1, interval = .1f, speed = 0, spread = 0, force = 11, recharge = 15, aiMin = 12, aiMax = 160, blurb = "Goes through everyone in line" },
             new WeaponDef { name = "SINGULARITY", sfx = "orb", damage = 125, radius = 14, count = 1, interval = .1f, speed = 32, spread = 0, gravity = 22, force = 16, recharge = 18, aiMin = 14, aiMax = 60, blurb = "Drags cars in, then detonates" },
-            new WeaponDef { name = "LASER", sfx = "zap", damage = 1.6f, count = 70, interval = .05f, speed = 0, spread = 0, force = 0, recharge = 10, aiMin = 0, aiMax = 120, blurb = "Burns hotter the longer it stays on one target" },
+            new WeaponDef { name = "LASER", sfx = "zap", damage = 1.6f, count = 70, interval = .05f, speed = 0, spread = 0, force = 0, recharge = 10, aiMin = 0, aiMax = 120, blurb = "One unbroken beam. Burns hotter the longer it stays on one target" },
             new WeaponDef { name = "NAIL GUN", sfx = "mg", damage = 3.4f, count = 40, interval = .055f, speed = 0, spread = 1.3f, force = .2f, recharge = 9, aiMin = 0, aiMax = 85, blurb = "Nails punch through into a second car and chew tires" },
             new WeaponDef { name = "TOW HOOK", sfx = "whoosh", damage = 16, count = 1, interval = .1f, speed = 0, spread = 0, force = 0, life = 1.8f, recharge = 8, aiMin = 8, aiMax = 55, blurb = "Hooks a rival and reels it in" },
         };
@@ -128,6 +131,7 @@ namespace CrashCrew
         [Tooltip("How hard a committed drift keeps turning when the stick is neutral, as a share of the car's turn rate.")] public float driftHold = .55f;
         [Tooltip("How quickly the direction of travel catches up with the nose in a committed drift. The slide angle settles near turn rate / this, so higher = smaller angle.")] public float driftFollow = 4.5f;
         [Tooltip("Turn rate multiplier during a committed drift.")] public float driftTurn = 1.15f;
+        [Tooltip("Closing speed (m/s) from which a ram counts as a big one: heavier crash sound and a split-second freeze.")] public float heavyRam = 21; [Tooltip("Longest freeze on a big ram, in real seconds.")] public float ramFreeze = .11f;
         [Tooltip("Seconds of boost for a yellow, orange and red mini-turbo.")] public float mini1 = .55f, mini2 = .95f, mini3 = 1.4f;
         [Tooltip("Speed kick (m/s) on release for each tier.")] public float miniKick1 = 3, miniKick2 = 5, miniKick3 = 7.5f;
         [Tooltip("Top speed multiplier while a mini-turbo burns.")] public float miniSpeed = 1.22f;
@@ -196,6 +200,8 @@ namespace CrashCrew
         [Header("Laser, tow hook and trick upgrades")]
         [Tooltip("Laser: highest damage multiplier, seconds on one target to reach it, and how long the beam can slip off before the heat resets.")] public float laserMaxMult = 4.5f, laserRampTime = 2.5f, laserGrace = .2f;
         [Tooltip("Laser beam brightness cap (keeps bloom sane).")] public float laserGlowCap = 6;
+        [Tooltip("Railgun: seconds it charges after the trigger is pulled before the shot goes off.")] public float railCharge = .8f;
+        [Tooltip("Railgun: shots it can hold at level 1, 2, and 3 or higher.")] public int[] railShots = { 2, 4, 6 };
         [Tooltip("Tow Hook reel-in strength (m/s gained per second).")] public float harpoonPull = 30;
         [Tooltip("Spark Grinder reach behind the car, metres.")] public float sparkReach = 5.5f;
         [Tooltip("Most crates and barrels per arena that are loose physics props (the rest stay bolted down).")] public int looseProps = 70;
@@ -251,6 +257,17 @@ namespace CrashCrew
         {
             Hex("e73329"), Hex("f9ac13"), Hex("3383dd"), Hex("ff6328"), Hex("38d1b1"), Hex("948650"), Hex("c43bd1"), Hex("f2f2ee"), Hex("3a3f47"), Hex("7fd13b"),
         };
+
+        /// <summary>A paint by number: the ten everyone has, then the special ones from Loot.</summary>
+        public static Color Paint(int i) { if (i >= 0 && i < Paints.Length) return Paints[i]; var l = Loot.Find(LootKind.Paint, i); return l != null ? l.tint : Paints[0]; }
+        public struct Finish { public float shine, metal; public Color glow; }
+        static readonly System.Collections.Generic.Dictionary<string, Finish> finishes = new System.Collections.Generic.Dictionary<string, Finish>
+        {
+            { "C01028", new Finish { shine = .88f, metal = .52f } }, { "16265E", new Finish { shine = .88f, metal = .52f } }, { "E9E4F5", new Finish { shine = .89f, metal = .3f } }, { "FF3FA0", new Finish { shine = .87f, metal = .15f } }, { "C9745A", new Finish { shine = .86f, metal = .6f } },
+            { "15171A", new Finish { shine = .1f } }, { "D9DEE4", new Finish { shine = .89f, metal = .75f } }, { "9DFF1F", new Finish { shine = .7f, glow = new Color(.2f, .42f, .02f) } }, { "3B1C14", new Finish { shine = .45f, glow = new Color(.2f, .036f, .003f) } }, { "FFC23D", new Finish { shine = .88f, metal = .6f } },
+        };
+        /// <summary>Special paints are recognised by their exact color, so replays, wrecks and every other place that only knows a car's color get the right finish too.</summary>
+        public static bool Special(Color c, out Finish f) { return finishes.TryGetValue(ColorUtility.ToHtmlStringRGB(c), out f); }
 
         public static Color Hex(string h) { ColorUtility.TryParseHtmlString("#" + h, out var c); return c; }
     }
