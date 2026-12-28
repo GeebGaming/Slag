@@ -1,8 +1,8 @@
-# CRASH CREW — Opening Cinematic
+# SLAG BOWL — Opening Cinematic
 ## "THE LADY IN RED (AND STAINLESS STEEL)"
 
 **Running time:** 2:30  **Rating target:** PG-13 (cartoon violence, mild innuendo, no swearing)
-**Status:** built in Unity (`Assets/CrashCrew/Scripts/Intro.cs`), 2026-12-21 build. Waiting on recorded voices.
+**Status:** built in Unity (`Assets/SlagBowl/Scripts/Intro.cs`), 2026-12-21 build. Waiting on recorded voices.
 
 ---
 
@@ -198,7 +198,7 @@ Times are when each line **starts**. Shot numbers match the camera plan in the b
 
 **Shot 25 (2:23)** — He floors it. Smash to black on the engine roar.
 
-**TITLE (2:24): CRASH CREW**
+**TITLE (2:24): SLAG BOWL**
 **TAGLINE (2:26): SHE'S WORTH FIGHTING FOR.**
 *(underneath, in small type)* (about three grams' worth)
 
@@ -214,10 +214,10 @@ Times are when each line **starts**. Shot numbers match the camera plan in the b
 
 ## How it's built
 
-- **Humans:** Kenney "Mini Characters" 2.0 (CC0), in `Assets/CrashCrew/Resources/Humans/`, with `LICENSE.txt` and the source URL. Hair, aviators, fur collar, rollers, loupe, headset, clipboard and cutter are added in code.
+- **Humans:** Kenney "Mini Characters" 2.0 (CC0), in `Assets/SlagBowl/Resources/Humans/`, with `LICENSE.txt` and the source URL. Hair, aviators, fur collar, rollers, loupe, headset, clipboard and cutter are added in code.
 - **Loretta** is built in code from simple shapes: a steel converter body with heat-shield ribs, a red sequin dress, a blonde beehive, and a helmet for the race.
-- **Voices:** drop the recorded `.wav` files in `Assets/CrashCrew/Resources/VO/` with the names from `IntroRecordingSheet.md`. They import as mono Vorbis automatically. Until a file exists, its caption shows with a soft blip, and Loretta's creaks use a pitched metal clang.
+- **Voices:** drop the recorded `.wav` files in `Assets/SlagBowl/Resources/VO/` with the names from `IntroRecordingSheet.md`. They import as mono Vorbis automatically. Until a file exists, its caption shows with a soft blip, and Loretta's creaks use a pitched metal clang.
 - **Captions** are always on, with each speaker's name in their own color.
 - **Skip:** any key, click, gamepad button or screen tap.
-- **Preview without Play mode:** Crash Crew → Preview Intro Cutscene.
+- **Preview without Play mode:** Slag Bowl → Preview Intro Cutscene.
 - **Browser-friendly:** only 1 sun plus 1–3 small lights per set, trophies and crowd merged into a few meshes, a 512 px character texture, and compressed audio.

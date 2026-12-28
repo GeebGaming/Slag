@@ -1,14 +1,14 @@
-# Crash Crew
+# Slag Bowl
 
 A car combat roguelike for PC, built from `CrashCrew.blend`. Unity 6000.3.10f1, URP.
 
 ## Play
 
 1. Open the project in Unity.
-2. Open `Assets/CrashCrew/CrashCrew.unity`.
+2. Open `Assets/SlagBowl/SlagBowl.unity`.
 3. Press Play.
 
-To make a standalone game, use **Crash Crew > Build Windows player** in the menu bar. It writes to `Builds/Windows`.
+To make a standalone game, use **Slag Bowl > Build Windows player** in the menu bar. It writes to `Builds/Windows`.
 
 | Action | Keyboard and mouse | Gamepad |
 |---|---|---|
@@ -50,6 +50,13 @@ Once unlocked they appear in run rewards and on deathmatch pads, and **Swap gun*
 
 The Railgun charges for a moment (0.8 s) before each shot leaves, and holds 2 shots at level 1, 4 at level 2 and 6 from level 3. Both are in `GameTuning.cs` (`railCharge`, `railShots`).
 
+## Builds
+
+Most upgrade cards belong to one or two of seven builds: Bullet Storm, Wrecking Ball, Sideways, Dirty Tricks, Heavy Arsenal, Air Show and Last Legs. Three cards from a build unlock its first bonus, six the second; extra copies count.
+Reward cards show how far along a build is, and lean a little toward builds you have started. The **Builds** page (route map and pause menu) lists every bonus.
+
+Everything is in `Builds.cs`: which cards belong where, the numbers and the bonuses. Check it with **Slag Bowl > Test Builds**.
+
 ## Paints, flames, toppers and the rest
 
 The **Arsenal** page also holds things to earn beyond the guns. They all live in one list, `Loot.All` in `Loot.cs`; each has a milestone or a chrome price.
@@ -63,10 +70,16 @@ The **Arsenal** page also holds things to earn beyond the guns. They all live in
 
 Earned things show on the results page. To check them in Play mode, call `LootTest.Hold` first and `LootTest.Release` last, so the real save is put back.
 
+## Drift track and wooden boxes
+
+Every generated fight arena has a looping drift track (`ArenaTrack.cs`), a different shape per seed. It is laid before anything else, and hills, modules, zones, lamps, the crane and vents keep off it. `trackWidth` in GameTuning sets the width; 0 removes it. Deathmatch arenas and the Green Vale have none.
+Wooden boxes burst on contact without slowing a car (`Destructible.Plow`). Boxes the player breaks can hold scrap, ammo or armor: `boxArmor`, `boxAmmo`, `boxScrap`, `boxMend`, `boxScrapMax`.
+Checks: `TrackTest.Plan 1,5`, `TrackTest.Shot map,seed` and `TrackTest.Boxes x` outside Play mode; `TrackTest.Lap map,seed` in Play mode.
+
 ## The secret
 
 SPOILER. About three fights in ten (never bosses) hide a mossy standing stone far from where you start. Drive up to it and the next fight happens in the Green Vale, once per run. Wake all five stones there for 60 scrap, full armor and new tires. After the first visit the Vale is also a deathmatch arena.
-To look at it right away: `call CrashCrew.EditorTools.LookPreview.Shot arena,4,7,vale.jpg` in the DevBridge, or set the PlayerPrefs key `vale` to 1.
+To look at it right away: `call SlagBowl.EditorTools.LookPreview.Shot arena,4,7,vale.jpg` in the DevBridge, or set the PlayerPrefs key `vale` to 1.
 
 ## Slow motion
 
@@ -94,18 +107,20 @@ Each fight picks one from its seed. Headlights, lamp beams and wet roads switch 
 
 ## Change the balance
 
-Select `Assets/CrashCrew/Resources/GameTuning` and edit it in the Inspector. It holds every car, weapon, AI and pickup number.
-**Crash Crew > Reset tuning to defaults** puts the original values back.
+Select `Assets/SlagBowl/Resources/GameTuning` and edit it in the Inspector. It holds every car, weapon, AI and pickup number.
+**Slag Bowl > Reset tuning to defaults** puts the original values back.
 
 ## Where things are
 
-| File in `Assets/CrashCrew/Scripts` | What it does |
+| File in `Assets/SlagBowl/Scripts` | What it does |
 |---|---|
 | `GameManager` | Run flow: map, fights, rewards, results |
 | `Match` | Deathmatch rules, rival personalities, Deadlock City |
 | `Run` | Map generation, upgrades, road events, enemy types, save data |
+| `Builds` | The seven builds, their bonuses and the Builds page |
 | `Encounter` | Fight objectives, enemy spawns, bosses |
 | `Vehicle` | Health, armor plates, weapons, ramming, death |
+| `MachineGun` | The base machine gun and the upgrades that change how it fires. Numbers are under "Machine gun upgrades" in GameTuning; check with Slag Bowl > Test Machine Gun Upgrades |
 | `CarController` | Car physics |
 | `Combat` | Projectiles, mines, fire, barrels, pickups |
 | `Drivers` | Player input and AI |
@@ -126,8 +141,8 @@ Select `Assets/CrashCrew/Resources/GameTuning` and edit it in the Inspector. It 
 | `Heli` | Gatling and missile helicopters for acts 2 and 3 |
 | `DevTest` | Editor-only automated play tests |
 
-The vehicle meshes live in `Resources/CrashCrewPack.bytes`, converted from the .blend file. If you change the .blend, that file has to be converted again.
-**Crash Crew > Export vehicles as prefabs** writes normal prefabs if you want to edit them in Unity.
+The vehicle meshes live in `Resources/SlagBowlPack.bytes`, converted from the .blend file. If you change the .blend, that file has to be converted again.
+**Slag Bowl > Export vehicles as prefabs** writes normal prefabs if you want to edit them in Unity.
 
 `Assets/DevBridge` and the `DevBridge` folder were used for automated testing. You can delete both.
 
@@ -137,7 +152,7 @@ Shapes are simple, but light behaves realistically. The `Surface` shader adds as
 Each arena photographs itself once at load so paint and wet roads reflect the real surroundings. Colors go through filmic (ACES) tone mapping.
 Brightness, sun, haze and clouds for each time of day are in `Lighting.cs`. Anti-aliasing (4x MSAA) and shadow quality are in `Assets/Settings/PC_RPAsset`. Lower those first if a PC struggles.
 
-`District` bakes the pieces for each arena into a few meshes. **Crash Crew > Render look previews** saves pictures of all four arenas to `DevBridge` without pressing Play.
+`District` bakes the pieces for each arena into a few meshes. **Slag Bowl > Render look previews** saves pictures of all four arenas to `DevBridge` without pressing Play.
 Rivals, bosses and parked cars use Deadlock's five bodies (`Resources/Bodies`). In the garage, the **Body** button swaps your own car between its original body and a Deadlock one.
 
 Backups from before each big change are in `Backups`. `before-gun-redesign` has the old gun code and icons. `before-guns-landscapes.zip` is the version before these guns, landscapes and the dial. `before-realistic-lighting.zip` has the colorful look, `before-damage-physics.zip` is from before breakable parts and hazards, `before-lighting.zip` is from before slow motion, and `before-graphics-overhaul.zip` has the original look.

@@ -19,7 +19,7 @@ Backups of the touched files: `Backups/before-mobile-webgl.zip` and `Backups/bef
 - The intro skip also accepts a screen tap.
 - `DevTest` screenshots don't write to disk in WebGL.
 - WebGL player settings: Brotli with the decompression fallback on, 256 MB initial memory, 1024 MB maximum.
-- To preview the layout, use Crash Crew → Preview Touch Controls. It writes `DevBridge/touch_layout.jpg`.
+- To preview the layout, use Slag Bowl → Preview Touch Controls. It writes `DevBridge/touch_layout.jpg`.
 
 ## What the check found
 

@@ -6,7 +6,7 @@ EditorBuildSettings:
   serializedVersion: 2
   m_Scenes:
   - enabled: 1
-    path: Assets/CrashCrew/CrashCrew.unity
+    path: Assets/SlagBowl/SlagBowl.unity
     guid: c88af886f7b26704f96eaf6a3a3625b9
   m_configObjects: {}
   m_UseUCBPForAssetBundles: 0

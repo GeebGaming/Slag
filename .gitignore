@@ -40,8 +40,8 @@ crashlytics-build.properties
 # Local-only: dev test bridge captures, backup zips, temporary probes
 /DevBridge/
 /Backups/
-/Assets/CrashCrew/Editor/RingProbe.cs
-/Assets/CrashCrew/Editor/RingProbe.cs.meta
+/Assets/SlagBowl/Editor/RingProbe.cs
+/Assets/SlagBowl/Editor/RingProbe.cs.meta
 
 # OS
 .DS_Store

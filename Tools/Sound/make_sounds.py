@@ -1,10 +1,10 @@
-"""Makes Crash Crew's layered engines, sound variations and battle music. Everything is synthesized here, no samples from elsewhere.
-Run with Blender's Python (it has numpy):  blender -b --factory-startup --python-exit-code 1 -P Tools/Sound/make_sounds.py -- engines|hits|music_battle_2|music_battle_3|music_boss|music_finale
+"""Makes Slag Bowl's layered engines, sound variations and battle music. Everything is synthesized here, no samples from elsewhere.
+Run with Blender's Python (it has numpy):  blender -b --factory-startup --python-exit-code 1 -P Tools/Sound/make_sounds.py -- engines|hits|gunhits|music_battle_2|music_battle_3|music_boss|music_finale
 Variations are built on the original effect, so name.wav must stay; name_2.wav, name_3.wav ... are picked at random by AudioMan."""
 import sys, os, wave
 import numpy as np
 SR = 44100
-OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'Assets', 'CrashCrew', 'Resources', 'Sfx')
+OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'Assets', 'SlagBowl', 'Resources', 'Sfx')
 
 TO = os.environ.get('SFX_OUT', OUT)  # write somewhere else first when the game is being played
 
@@ -80,6 +80,31 @@ def hits():
     for n, s in [('cannon', .92), ('rocket', .93), ('smash', 1.1), ('smash', .9), ('panel', .88), ('panel', 1.13), ('tirepop', .9), ('rotary', .93), ('twin', 1.07)]:
         k = 2 if (n, s) in [('cannon', .92), ('rocket', .93), ('smash', 1.1), ('panel', .88), ('tirepop', .9), ('rotary', .93), ('twin', 1.07)] else 3
         x = load(n); save('%s_%d' % (n, k), fade(np.tanh(mix(bell(speed(x, s), 300 if s < 1 else 1800, 4), burst(r, .07, 50, 700, 7000) * .3)), .04), .88)
+
+# ---- the player's shots landing: a dry metal tick for bullets, a deeper knock for big guns, a glassy ping when a shield takes it, and a crunch for a wreck
+def gunhits():
+    r = np.random.default_rng(57)
+    for i, (lo, f) in enumerate([(1500, 430), (1750, 480), (1320, 390), (1950, 455)]):
+        save('gun_hit' + ('' if i == 0 else '_%d' % (i + 1)), fade(np.tanh(1.8 * mix(metal(r, .13, lo * 1.3, 7200, 9, 30) * 1.1, boom(f, 170, .07, 55) * .42, burst(r, .03, 130, 2500, 11000) * 1.5)), .03), .8)
+    for i, lo in enumerate([420, 510]):
+        save('gun_hit_big' + ('' if i == 0 else '_%d' % (i + 1)), fade(np.tanh(2.2 * mix(hp(metal(r, .34, lo * 1.6, 5200, 18, 12), 500) * 1.2, boom(230, 66, .24, 17) * .6, burst(r, .09, 42, 1400, 10000) * 1.7)), .08), .88)
+    t = T(.17); save('gun_block', fade(mix(np.sin(2 * np.pi * np.cumsum(1500 + 900 * np.exp(-t * 30)) / SR) * np.exp(-t * 26), metal(r, .17, 2300, 6200, 7, 24) * .5, burst(r, .02, 160, 3000, 11000) * .5), .04), .7)
+    save('gun_kill', fade(np.tanh(2.4 * mix(burst(r, .03, 120, 1500, 9000) * 1.2, at(mix(boom(185, 44, .5, 9.5) * .7, hp(metal(r, .6, 700, 5200, 24, 7), 500) * 1.2, burst(r, .16, 22, 1200, 9000) * 1.6), .045), at(bits(r, .55, 9, 1600, 4200) * 1.1, .08))), .15), .92)
+
+# ---- liquid: the oil and sludge gush. A bubble is a short tone that rises as it nears the surface
+def bubbles(rng, n, count, lo, hi, amp):
+    x = np.zeros(n)
+    for _ in range(count):
+        f = np.exp(rng.uniform(np.log(lo), np.log(hi))); d = rng.uniform(.03, .09) * (400 / f) ** .4; u = np.arange(int(d * 4 * SR)) / SR
+        b = np.sin(2 * np.pi * np.cumsum(f * (1 + u / d * rng.uniform(.1, .35))) / SR) * np.exp(-u / d) * np.minimum(1, u / .002) * amp * rng.uniform(.2, 1) * (lo / f) ** .3
+        x[(rng.integers(n) + np.arange(len(b))) % n] += b
+    return x
+def gush():
+    r = np.random.default_rng(41); n = int(2.4 * SR); t = np.arange(n) / SR; w = 2 * np.pi / 2.4
+    throb = 1 + .28 * np.sin(w * 13 * t) + .2 * np.sin(w * 7 * t + 1) + .14 * np.sin(w * 29 * t + 2); body = lp(hp(r.normal(0, 1, n), 90, 1, True), 620, 1, True); body /= np.abs(body).max(); hiss = lp(hp(r.normal(0, 1, n), 1500, 1, True), 5200, 1, True); hiss /= np.abs(hiss).max()
+    save('gush', np.tanh(1.7 * (body * throb + hiss * .22 * throb + bubbles(r, n, 210, 170, 1100, .55))), .85)
+    n = int(.75 * SR); t = np.arange(n) / SR; s = lp(hp(r.normal(0, 1, n), 120), 1900, 1); s /= np.abs(s).max(); env = np.minimum(1, t / .012) * np.exp(-t * 5.5)
+    save('gush_start', fade(np.tanh(2 * (s * env * 1.3 + fit(boom(150, 62, .3, 12), n) * .8 + bubbles(r, n, 26, 160, 800, .5) * np.exp(-t * 3))), .15), .88)
 
 # ---- music
 NOTE = lambda m: 440 * 2 ** ((m - 69) / 12)

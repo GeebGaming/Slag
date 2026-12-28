@@ -2,7 +2,7 @@
 
 Goes with `Docs/IntroScript.md`. There is one file per line, and the file name is exactly what the game will look for.
 
-**Where the files go:** `Assets/CrashCrew/Resources/VO/<FILE>.wav`
+**Where the files go:** `Assets/SlagBowl/Resources/VO/<FILE>.wav`
 **If a file is missing:** the cutscene still plays. It shows the caption with a short temp blip, timed by the caption's length. Lines can be recorded and dropped in one at a time.
 
 ## How to record
@@ -104,11 +104,11 @@ Record these from anything metal that creaks: a rusty door hinge, an oven door, 
 
 - 35 voice lines: Link 13 (including young Link), Magnus 7, Dwayne 4, Chip 4, Rosa 3, Dorothy 3, Brenda 1. Laughs are counted in those totals.
 - 5 creak sound effects.
-- Drop the files into `Assets/CrashCrew/Resources/VO/` (I'll create the folder when I build the cutscene). Then tell me, and I'll time the shots to your takes.
+- Drop the files into `Assets/SlagBowl/Resources/VO/` (I'll create the folder when I build the cutscene). Then tell me, and I'll time the shots to your takes.
 
 ## Final boss scene ("Bring me the mech")
 
-Plays after the third boss, before the mech fight. Same rules as above. Times are from the start of this scene. The scene itself is `Assets/CrashCrew/Scripts/IntroFinale.cs`.
+Plays after the third boss, before the mech fight. Same rules as above. Times are from the start of this scene. The scene itself is `Assets/SlagBowl/Scripts/IntroFinale.cs`.
 
 | File | Time | Line | Direction |
 |---|---|---|---|
