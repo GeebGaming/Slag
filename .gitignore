@@ -46,3 +46,9 @@ crashlytics-build.properties
 # OS
 .DS_Store
 Thumbs.db
+
+# Store asset: the license forbids sharing the raw files, and this repo is public
+/[Aa]ssets/Low Poly Helicopters Pack Free/
+/[Aa]ssets/Low Poly Helicopters Pack Free.meta
+/[Aa]ssets/SlagBowl/Resources/Heli/
+/[Aa]ssets/SlagBowl/Resources/Heli.meta

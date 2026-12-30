@@ -60,8 +60,8 @@ namespace SlagBowl
         }
         static VehicleDef van;
         /// <summary>Enemy toughness for the number of people playing.</summary>
-        public static float EnemyArmor { get { return Active ? 1 + .25f * (Players.Count - 1) : Net.Tough(.25f); } }
-        public static float EnemyDamage { get { return Active ? 1 + .1f * (Players.Count - 1) : Net.Tough(.1f); } }
+        public static float EnemyArmor { get { return Active ? 1 + .25f * (Players.Count - 1) : Net.RivalArmor; } }
+        public static float EnemyDamage { get { return Active ? 1 + .1f * (Players.Count - 1) : Net.RivalDamage; } }
     }
 
     /// <summary>The SWAT van body, its two side guns, and each gunner's crosshair. Lives on the player's Vehicle in co-op runs.</summary>

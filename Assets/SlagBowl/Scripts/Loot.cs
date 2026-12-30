@@ -99,9 +99,10 @@ namespace SlagBowl
 
         /// <summary>Puts the player's flame and topper on a car. rig.skin still holds the whole body, so the topper finds the trunk or hood surface.
         /// In a fight it rides on the panel that can fall off, and goes with it.</summary>
-        public static void Dress(VehicleRig rig)
+        public static void Dress(VehicleRig rig) { Dress(rig, Shown(LootKind.Flame), Shown(LootKind.Topper)); }
+        public static void Dress(VehicleRig rig, int flame, int id)
         {
-            rig.flame = Shown(LootKind.Flame); int id = Shown(LootKind.Topper); if (id == 0 || !rig.skin) return; bool front = id == 3; var b = rig.bounds; float fz = -99, rz = 99; foreach (var p in rig.pivots) { fz = Mathf.Max(fz, p.z); rz = Mathf.Min(rz, p.z); }
+            rig.flame = flame; if (id == 0 || !rig.skin) return; bool front = id == 3; var b = rig.bounds; float fz = -99, rz = 99; foreach (var p in rig.pivots) { fz = Mathf.Max(fz, p.z); rz = Mathf.Min(rz, p.z); }
             float z = front ? Mathf.Lerp(fz, b.max.z, .2f) : Mathf.Lerp(rz, b.min.z, .25f), y = Top(rig.skin, z), wing = Mathf.Lerp(rz, b.min.z, .65f); if (!front && Top(rig.skin, wing) > y + .3f) { z = wing; y = Top(rig.skin, z); } /* on top of a spoiler, not through it */ float size = rig.socket && y > rig.socket.localPosition.y - .3f ? .6f : 1; /* tall backs get a small one, so the gun can swing over it */
             Transform on = rig.body; foreach (Transform t in rig.body) if (t.name == (front ? "HOOD" : "TRUNK")) on = t;
             var root = new GameObject("Topper").transform; root.SetParent(rig.body, false); root.localPosition = new Vector3(0, y - .03f, z); root.localScale = Vector3.one * size; if (on != rig.body) root.SetParent(on, true); Build(id, root);

@@ -27,6 +27,9 @@ namespace SlagBowl
             foreach (var r in root.GetComponentsInChildren<MeshRenderer>(true)) if (r.sharedMaterial && r.sharedMaterial.HasProperty(WearId)) paintRends.Add(r);
         }
 
+        /// <summary>Something outside the car's own model that flashes and wears with it, like the helicopter around a hidden car.</summary>
+        public void Wears(Renderer r) { if (look == null) LookInit(); paintRends.Add(r); }
+
         /// <summary>A hit: a quick flash weighted to the silhouette, and sparks thrown off the side that was struck.</summary>
         void HitLook(float dmg, Vector3 point)
         {

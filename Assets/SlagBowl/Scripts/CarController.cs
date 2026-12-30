@@ -10,7 +10,7 @@ namespace SlagBowl
     {
         const float Probe = .6f, Droop = .3f;
         public DriveCommand cmd;
-        public float speedMult = 1, accelMult = 1, turboMult = 1, slow;
+        public float speedMult = 1, accelMult = 1, turboMult = 1, slow; /* bad parts: steering pull, and how much grip is left */ [System.NonSerialized] public float bent, bald = 1;
         /// <summary>Seconds left of driving on oil: hardly any grip or steering.</summary>
         [System.NonSerialized] public float oily;
         [System.NonSerialized] public float turbo = 60;
@@ -115,7 +115,7 @@ namespace SlagBowl
             }
             bool was = Grounded; Grounded = hits > 0; if (!Grounded) air += dt; else { if (!was && air > .3f) GetComponent<Vehicle>().Landed(air); if (!was) Touchdown(up); air = 0; airJumpUsed = false; }
             Vector3 v = Body.linearVelocity; PrevVelocity = v; if (Owner) Destructible.Plow(Owner, Body, dt);
-            slow = Mathf.MoveTowards(slow, 0, dt * .55f); oily = Mathf.Max(0, oily - dt); float hold0 = oily > 0 ? T.oilGrip : 1;
+            slow = Mathf.MoveTowards(slow, 0, dt * .55f); oily = Mathf.Max(0, oily - dt); float hold0 = (oily > 0 ? T.oilGrip : 1) * bald;
             float slowMul = 1 - slow * .55f;
 
             bool canBoost = cmd.turbo && turbo > 0 && cmd.throttle > -.1f;
@@ -168,7 +168,7 @@ namespace SlagBowl
                 float grip = Mathf.Clamp(vf / 7f, -1, 1) * Mathf.Lerp(1, .62f, Mathf.Abs(vf) / TopSpeed) * (cmd.drift ? driftDir != 0 ? T.driftTurn : 1.4f : 1);
                 // a committed drift keeps turning its way: steering in tightens it, steering out widens it
                 float steerIn = driftDir != 0 ? driftDir * Mathf.Lerp(T.driftHold * .5f, T.driftHold * 2, (cmd.steer * driftDir + 1) * .5f) : cmd.steer;
-                float want = (steerIn + pull * Mathf.Clamp01(Mathf.Abs(vf) / 14)) * def.turn * grip;
+                float want = (steerIn + (pull + bent) * Mathf.Clamp01(Mathf.Abs(vf) / 14)) * def.turn * grip;
                 Body.AddTorque(up * (want - yaw) * 11 * hold0, ForceMode.Acceleration);
                 ForwardSpeed = vf; LateralSpeed = vs;
                 Skidding = Mathf.Abs(vs) > 5.5f && v.magnitude > 8 || (thr < -.5f && vf > 14);

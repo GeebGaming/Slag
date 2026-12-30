@@ -36,13 +36,13 @@ namespace SlagBowl
         public void ShowSelf(bool on, bool keepGun = false)
         {
             if (on ? hidden.Count == 0 : hidden.Count > 0 && hiddenGun == weapon && hiddenKeep == keepGun) return; foreach (var r in hidden) if (r) r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On; hidden.Clear(); hiddenGun = weapon; hiddenKeep = keepGun; if (on) return;
-            var gun = keepGun && weapon != null ? weapon.root : null;
+            var gun = CrewGuns.Keep(this); if (!gun) gun = keepGun && weapon != null ? weapon.root : null;
             foreach (var r in GetComponentsInChildren<MeshRenderer>()) if (r.shadowCastingMode == UnityEngine.Rendering.ShadowCastingMode.On && !(gun && r.transform.IsChildOf(gun))) { r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.ShadowsOnly; hidden.Add(r); }
         }
         public Vector3 Eye
         {
             get
-            {   /* the seat sits behind and above the gun, worked out from the gun's own size: high enough that the barrels stay in the bottom of the picture, clear of the crosshair and the line of fire */
+            {   if (CrewGuns.Eye(this, out var side)) return side; /* the seat sits behind and above the gun, worked out from the gun's own size: high enough that the barrels stay in the bottom of the picture, clear of the crosshair and the line of fire */
                 var T = GameTuning.I; var b = GunBox(); float back = b.min.z - .55f, reach = Mathf.Max(1, b.max.z - back), half = Mathf.Tan((60 - ChaseCamera.AimZoom((int)weapon.id)) * .5f * Mathf.Deg2Rad);
                 float lift = b.max.y + Mathf.Max(T.adsLift, reach * T.adsClear * half); return rig.socket.position + AimRotation * new Vector3(b.center.x, lift, back);
             }
@@ -78,10 +78,10 @@ namespace SlagBowl
             // a low skirt that only loose props can touch, so cones and tires do not slip under the car
             var skirt = new GameObject("Skirt") { layer = Layers.Bumper }; skirt.transform.SetParent(go.transform, false); var sk = skirt.AddComponent<BoxCollider>(); sk.center = new Vector3(0, .36f, b.center.z + .1f); sk.size = new Vector3(b.size.x, .5f, b.size.z + .3f); sk.sharedMaterial = pm;
             go.AddComponent<Rigidbody>(); v.car = go.AddComponent<CarController>(); v.car.Init(def, v.rig);
-            v.car.speedMult = mods.speed; v.car.accelMult = mods.accel; v.car.turboMult = mods.turbo;
+            v.car.speedMult = mods.speed; v.car.accelMult = mods.accel; v.car.turboMult = mods.turbo; v.car.bent = mods.bent; v.car.bald = mods.grip;
             v.maxHealth = v.health = hp; v.barrier = mods.barrier; v.mines = GameTuning.I.mineStart + mods.mines; v.predators = mods.predator > 0 ? 1 : 0; if (!player) v.car.turbo = 20; for (int i = 0; i < mods.drones; i++) Drone.Create(v, i); if (mods.flail > 0) Flail.Create(v);
             v.engine = new EngineSound(go, def.mass, player); v.skid = AudioMan.Loop(go, "skid", 45); v.boost = AudioMan.Loop(go, "turbo", 60);
-            v.InitParts(); if (player && def.name != Coop.VanDef.name) Loot.Dress(v.rig); v.shield = .5f; var ar = GameManager.I ? GameManager.I.arena : null; if (ar && ar.rig != null && ar.rig.headlights) Beams.Headlights(v.rig.body, v.rig.bounds, player); if (player) go.AddComponent<NearMiss>(); return v;
+            v.InitParts(); if (player && def.name != Coop.VanDef.name && !(Net.Crew && Net.Me != Net.Driver)) Loot.Dress(v.rig); v.shield = .5f; var ar = GameManager.I ? GameManager.I.arena : null; if (ar && ar.rig != null && ar.rig.headlights) Beams.Headlights(v.rig.body, v.rig.bounds, player); if (player) go.AddComponent<NearMiss>(); return v;
         }
 
         void Mount(int w)
@@ -106,6 +106,7 @@ namespace SlagBowl
             float dt = Time.deltaTime; shield -= dt;
             var T = GameTuning.I;
             if (mods.regen > 0 && !remote && Time.time - lastHitTime > 5 && health < maxHealth) { float h0 = health; health = Mathf.Min(maxHealth, health + mods.regen * dt); healPending += health - h0; }
+            if (mods.bleed > 0 && !remote && GameManager.I.Fighting && health > maxHealth * .5f) health = Mathf.Max(maxHealth * .5f, health - maxHealth * mods.bleed * dt);
             for (int i = 0; i < GameTuning.Guns; i++) if (level[i] > 0 && !Scavenged(i)) charge[i] = Mathf.Min(MaxCharge(i), charge[i] + dt * mods.recharge * HurtRecharge / T.weapons[i].recharge);
             if (mods.barrier > 0 && Time.time - lastHitTime > 4) barrier = Mathf.Min(mods.barrier, barrier + dt * 14);
             if (mods.trail > 0 && car.Boosting && car.Grounded && (trailT -= dt) <= 0) { trailT = .16f; FirePatch.Create(transform.TransformPoint(0, .5f, rig.bounds.min.z - 1), this, 2.2f, 2.4f, mods.trail); }
@@ -272,13 +273,13 @@ namespace SlagBowl
             if (NetRoute(dmg, by, point, source, feedback)) return; bool crit = false;
             if (by != null && by != this)
             {
-                if (by.mods.rage > 0) dmg *= 1 + by.mods.rage * (1 - by.health / by.maxHealth);
+                dmg *= Net.HitScale(source); if (by.mods.rage > 0) dmg *= 1 + by.mods.rage * (1 - by.health / by.maxHealth);
                 dmg *= by.TrickDamage(this) * by.BuildDamage(this, source);
                 if (by.mods.crit > 0 && Random.value < by.mods.crit) { dmg *= by.mods.critMult; crit = true; by.CritMend(); }
             }
             if (boss && by != null && by != this && Vector3.Dot(transform.forward, (by.transform.position - Center).normalized) < -.6f) { dmg *= GameTuning.I.weakPoint; crit = true; }
             if (car.Boosting) dmg *= mods.boostGuard; if (mods.driftGuard > 0 && car.Drifting) dmg *= 1 - mods.driftGuard;
-            dmg *= mods.taken * BuildGuard(); if (barrier > 0) { float a = Mathf.Min(barrier, dmg); barrier -= a; dmg -= a; lastHitTime = Time.time; FX.Ring(Center, 5, new Color(.3f, .65f, 1, .6f), .25f); if (dmg <= 0) { Net.Hurt(this, by, 0, point, source, true, false); if (by != null && by.isPlayer && by != this) HitFeel.Landed(this, 0, point, by, source, true, false); return; } } float before = health; health = CheatDeath(dmg) ? Mathf.Min(health, 1) : Mathf.Max(0, health - dmg); lastHitTime = Time.time;
+            dmg *= mods.taken * BuildGuard() * Crafty.Guard(this, by); if (isPlayer && by != null && by.role == Role.Thief && source == "Ramming") Crafty.Rob(this, by); if (barrier > 0) { float a = Mathf.Min(barrier, dmg); barrier -= a; dmg -= a; lastHitTime = Time.time; FX.Ring(Center, 5, new Color(.3f, .65f, 1, .6f), .25f); if (dmg <= 0) { Net.Hurt(this, by, 0, point, source, true, false); if (by != null && by.isPlayer && by != this) HitFeel.Landed(this, 0, point, by, source, true, false); return; } } float before = health; health = CheatDeath(dmg) ? Mathf.Min(health, 1) : Mathf.Max(0, health - dmg); lastHitTime = Time.time;
             if (by != null && by != this) { lastAttacker = by; by.damageDealt += before - health; if (by.mods.leech > 0) by.Mend((before - health) * by.mods.leech); }
             if (isPlayer && feedback) { HUD.Hurt(dmg, by != null ? by.transform.position : point); if (dmg > 8) ChaseCamera.Kick(Mathf.Min(.7f, dmg * .02f)); }
             if (by != null && by.isPlayer && by != this) HUD.DamageDealt(this, before - health, point, crit);
@@ -356,7 +357,7 @@ namespace SlagBowl
             if (closing < T.ramMinSpeed || facing < .45f) return; // only the attacker's nose deals ram damage
             ramNext = Time.time + .55f; bool plate = rig.ram.gameObject.activeSelf;
             float dmg = (closing - T.ramMinSpeed * .5f) * T.ramDamage * Mathf.Clamp(Mathf.Sqrt(def.mass / o.def.mass), .6f, 1.6f) * def.ram * mods.ram * (plate ? 1 : .6f) * (car.Boosting ? 1.3f : 1);
-            o.Damage(dmg * mods.damage * (o.def.perk == "plow" ? .6f : 1), this, p, "Ramming"); if (o.mods.thorns > 0) Damage(dmg * o.mods.thorns * 1.2f, o, p, "Spite"); if (mods.ramHeal > 0) Mend(mods.ramHeal); if (mods.ramBlast > 0) { FX.Explosion(p, 4); Explode.Damage(p, 7, mods.ramBlast * mods.damage, 6, this, this, "Blast plow"); } o.car.Body.AddForce((to + Vector3.up * .35f) * Mathf.Min(9, closing * .25f), ForceMode.VelocityChange);
+            o.Damage(dmg * mods.damage * (o.def.perk == "plow" ? .6f : 1), this, p, "Ramming"); if (role != Role.None) GetComponent<Crafty>().Landed(); if (o.mods.thorns > 0) Damage(dmg * o.mods.thorns * 1.2f, o, p, "Spite"); if (mods.ramHeal > 0) Mend(mods.ramHeal); if (mods.ramBlast > 0) { FX.Explosion(p, 4); Explode.Damage(p, 7, mods.ramBlast * mods.damage, 6, this, this, "Blast plow"); } o.car.Body.AddForce((to + Vector3.up * .35f) * Mathf.Min(9, closing * .25f), ForceMode.VelocityChange);
             // catching someone side-on at speed puts them on their roof
             float across = Mathf.Abs(Vector3.Dot(o.transform.right, to)), shove = (closing - 15) * across * Mathf.Clamp(def.mass / o.def.mass, .5f, 1.5f); if (shove > 0 && o.def.perk != "plow") { if (o.isPlayer) shove *= o.car.Brace(shove * .4f); o.car.Body.AddForce(Vector3.up * Mathf.Min(6, shove * .4f), ForceMode.VelocityChange); o.car.Tumble(shove * .09f, Vector3.Cross(Vector3.up, to) * Mathf.Min(5.5f, shove * .38f)); }
             FX.Sparks(p, Vector3.up, 24, 16); bool heavy = closing > GameTuning.I.heavyRam, mine = isPlayer || o.isPlayer; AudioMan.Play(heavy ? "crash_big" : "crash", p, heavy ? 1 : Mathf.Clamp01(rel / 28), Random.Range(.92f, 1.08f), heavy ? 160 : 120);

@@ -108,7 +108,7 @@ namespace SlagBowl
         {
             // what is out: every gun after a switch or a new gun, the tag when a count on it changes, the name with the guns or when the player needs telling
             if (own != ownHad) { ownHad = own; railT = Mathf.Max(railT, 3); } string tk = p.mines + "/" + p.predators + "/" + (p.slick ? 1 : 0); if (tk != tagKey) { tagKey = tk; tagT = Mathf.Max(tagT, 3.5f); }
-            railT -= dt; tagT -= dt; railOpen = Ease(railOpen, railT > 0 && own > 1, dt); tagA = Ease(tagA, tagT > 0 || railT > 0, dt); bool dry = p.current >= 0 && p.manned && p.Charges(p.current) <= 0; nameA = Ease(nameA, railT > 0 || dry || manned < 2 && weapB.text != "", dt); Group(tagG, tagA); Group(nameG, nameA); float open = Mathf.SmoothStep(0, 1, railOpen);
+            railT -= dt; tagT -= dt; railOpen = Ease(railOpen, railT > 0 && own > 1, dt); tagA = Ease(tagA, tagT > 0 || railT > 0, dt); bool dry = p.current >= 0 && p.InSeat && p.Charges(p.current) <= 0; nameA = Ease(nameA, railT > 0 || dry || manned < 2 && weapB.text != "", dt); Group(tagG, tagA); Group(nameG, nameA); float open = Mathf.SmoothStep(0, 1, railOpen);
 
             // painted lines: what it is on the left, the button or the count on the right
             lines_.Clear(); lines_.Add("MINES|" + p.mines); if (p.predators > 0) lines_.Add(GameInput.GamepadActive ? "PREDATOR [D-pad down]" : "PREDATOR [G]"); else if (p.mods.predator > 0) lines_.Add("PREDATOR|SPENT"); if (p.slick) lines_.AddRange(p.slick.Hint(GameInput.GamepadActive).Split('\n'));

@@ -84,9 +84,9 @@ namespace SlagBowl
             steer = Mathf.MoveTowards(steer, GameInput.Steer, Time.deltaTime * (Mathf.Abs(GameInput.Steer) < .1f ? 9 : 6));
             v.car.cmd = new DriveCommand { throttle = GameInput.Throttle, steer = steer, drift = GameInput.Drift, turbo = GameInput.Turbo, jump = GameInput.Jump };
             // in co-op the shared screen stays on the van, and a gunner may have taken the roof gun
-            bool coop = Coop.Active, roofMine = Coop.Roof == null, trail = v.mods.oil > 0 || v.mods.sludge > 0; if ((GameInput.Bumper(trail, coop) || trail && GameInput.PourDown) && !v.PourTrail()) AudioMan.UI("empty"); if (coop) v.manned = want = false; else Turret();
-            v.fireMg = GameInput.Gun && !v.manned; if (roofMine) v.Trigger(v.manned ? GameInput.Gun : GameInput.Special && (GameManager.I.match || GameTuning.I.quickFireInRuns || coop || TouchControls.On)); if (GameInput.MineDown) v.DropMine(); if (v.mods.oil > 0 && GameInput.OilDown && !v.LightOil()) AudioMan.UI("empty");
-            if (!roofMine) return; int c = GameInput.Cycle; if (c != 0) v.Cycle(c); int s = GameInput.Slot; if (s >= 0) for (int i = 0; i < GameTuning.Guns; i++) if (v.level[i] > 0 && s-- == 0) { v.Select(i); break; }
+            bool coop = Coop.Active, crew = CrewGuns.RoofTaken(v), roofMine = Coop.Roof == null && !crew, trail = v.mods.oil > 0 || v.mods.sludge > 0; if ((GameInput.Bumper(trail, coop) || trail && GameInput.PourDown) && !v.PourTrail()) AudioMan.UI("empty"); if (coop) v.manned = want = false; else if (crew) { want = false; Mark(false); } else Turret();
+            v.fireMg = GameInput.Gun && !v.InSeat; if (roofMine) v.Trigger(v.manned ? GameInput.Gun : GameInput.Special && (GameManager.I.match || GameTuning.I.quickFireInRuns || coop || TouchControls.On)); if (GameInput.MineDown) v.DropMine(); if (v.mods.oil > 0 && GameInput.OilDown && !v.LightOil()) AudioMan.UI("empty");
+            if (crew && ChaseCamera.I) ChaseCamera.I.lookBack = GameInput.LookBack; if (!roofMine) return; int c = GameInput.Cycle; if (c != 0) v.Cycle(c); int s = GameInput.Slot; if (s >= 0) for (int i = 0; i < GameTuning.Guns; i++) if (v.level[i] > 0 && s-- == 0) { v.Select(i); break; }
             if (ChaseCamera.I) ChaseCamera.I.lookBack = GameInput.LookBack && !v.manned;
             scan -= Time.deltaTime; if (scan <= 0) { scan = .08f; v.target = Find(v); }
         }
@@ -139,7 +139,7 @@ namespace SlagBowl
         static float nextVolley; // the gang takes turns with heavy weapons
         public float fireDelay = 3;
 
-        HarpoonGun hook; public void Init(Vehicle veh, EnemyKind k) { v = veh; kind = k; hook = GetComponent<HarpoonGun>(); aggression = Random.Range(.4f, 1f); special = Random.Range(2f, 5f); think = Random.value * .3f; strafe = Random.value < .5f ? -1 : 1; mineT = Random.Range(4f, 9f); goal = transform.position; nextVolley = 0; }
+        Crafty craft; HarpoonGun hook; public void Init(Vehicle veh, EnemyKind k) { v = veh; kind = k; hook = GetComponent<HarpoonGun>(); craft = GetComponent<Crafty>(); aggression = Random.Range(.4f, 1f); special = Random.Range(2f, 5f); think = Random.value * .3f; strafe = Random.value < .5f ? -1 : 1; mineT = Random.Range(4f, 9f); goal = transform.position; nextVolley = 0; }
 
         void Think()
         {
@@ -158,6 +158,7 @@ namespace SlagBowl
         {
             if (enemy == null) { goal = GameManager.I.arena.nav.Random(); return; }
             if (v.car.walker) { goal = enemy.transform.position; return; } // straight at you; it stops at range by itself
+            if (craft && craft.Goal(enemy, ref goal)) return;
             Vector3 to = enemy.transform.position - transform.position; float d = to.magnitude, near = kind != null ? kind.near : 12; var lead = enemy.transform.position + enemy.car.Body.linearVelocity * Mathf.Min(.8f, d / 40);
             if (Random.value < .07f) strafe = -strafe; if (near <= 0 || d > near * 1.7f) goal = lead; else goal = enemy.transform.position - to / d * near * .8f + Vector3.Cross(Vector3.up, to / d) * strafe * (near + 8);
         }
@@ -181,7 +182,7 @@ namespace SlagBowl
             foreach (var o in GameManager.I.vehicles) { if (!o || o == v || o.team != v.team || !o.Alive) continue; var ol = transform.InverseTransformPoint(o.transform.position); if (ol.z > -2 && ol.z < 9 && Mathf.Abs(ol.x) < 3.4f) c.steer += ol.x > 0 ? -.45f : .45f; }
             float a = Mathf.Abs(ang); if (a > 70 && sp > 11) { c.throttle = -.25f; c.drift = a > 95 && sp > 14; } else if (a > 35) c.throttle = sp > v.def.topSpeed * .6f ? .2f : .85f;
             if (a > 120 && dist < 14 && sp < 6) { c.throttle = -1; c.steer = -c.steer; }
-            c.turbo = v.car.turbo > 25 && a < 9 && dist > 14 && dist < 45 && (kind == null || kind.near <= 0 || v.boss) && aggression > .5f || v.car.Boosting && v.car.turbo > 4 && a < 10;
+            c.turbo = v.car.turbo > 25 && a < 9 && dist > 14 && dist < 45 && (kind == null || kind.near <= 0 || v.boss) && aggression > .5f || v.car.Boosting && v.car.turbo > 4 && a < 10; if (craft) c.turbo = craft.Turbo(c.turbo, a);
             if (reverse > 0) { reverse -= dt; c.throttle = -1; c.steer = revSteer; c.turbo = c.drift = false; }
             else if (Mathf.Abs(sp) < 2.2f && Mathf.Abs(c.throttle) > .2f) { stuck += dt; if (stuck > .8f) { stuck = 0; totalStuck += 1; reverse = Random.Range(.7f, 1.3f); revSteer = Random.value < .75f ? -Mathf.Sign(ang) : Mathf.Sign(ang); repath = 0; if (totalStuck % 3 == 2) c.jump = true; } }
             else { stuck = 0; if (Mathf.Abs(sp) > 8) totalStuck = Mathf.Max(0, totalStuck - dt * .5f); }

@@ -47,8 +47,14 @@ namespace SlagBowl
         {
             if (!keepNet) Net.Leave(); keepNet = false; myTeam = 0; StopAllCoroutines(); Pause(false); phase = Phase.Menu; run = null; match = false; Clear(); if (arena == null || arena.id != 0 || arena.stage == Vector3.zero) { DropArena(); SetArena(Arena.Build(0)); } cam.target = null; HUD.Show(false); AudioMan.Music("music_menu"); ShowCar(); Menu.I.Main();
         }
+        int ownCar;
+        /// <summary>The car shown in the garage, or the last one of yours while you look at one you have not unlocked.</summary>
+        public int OwnCar { get { if (Unlocked(car)) ownCar = car; return Unlocked(ownCar) ? ownCar : 0; } }
+        /// <summary>Drops a locked car you were only looking at.</summary>
+        public void KeepOwn() { int c = OwnCar; if (c == car) return; car = c; paint = PlayerPrefs.GetInt("paint" + c, GameTuning.StartPaint(c)); }
         public void ShowCar()
         {
+            if (Net.On) Net.I.Changed();
             if (stageCar) Destroy(stageCar); if (phase != Phase.Menu) return; var d = GameTuning.I.vehicles[car]; stageCar = new GameObject("Showroom"); stageCar.transform.position = arena.stage;
             var m = PackModel.Mat(d.hullHex, GameTuning.Paint(Loot.Try != null && Loot.Try.kind == LootKind.Paint ? Loot.Try.id : paint)); var spin = new GameObject("Spin").transform; spin.SetParent(stageCar.transform, false); spin.localPosition = Vector3.up * .5f; spin.localRotation = Quaternion.Euler(0, 205, 0);
             var rig = PackModel.BuildVehicle(d, spin, m, MyKit(car)); Loot.Dress(rig); stageJet = new Exhaust(rig, true); PackModel.BuildWeapon((WeaponId)Career.Starter(car), rig.socket, m);
@@ -69,15 +75,16 @@ namespace SlagBowl
         public void NewCoopRun() { car = 5; paint = 0; Coop.Starting = true; NewRun(UnityEngine.Random.Range(1, 99999999), false); Coop.Starting = false; run.coop = Coop.Players.Count; run.scrap = 25 + 10 * (run.coop - 1); }
         public void Continue() { match = false; Coop.Leave(); run = RunState.Load(); if (run == null) { ShowMenu(); return; } map = run.Map(); if (run.finale) Finale(); else OpenMap(); }
         public void OpenMap() { phase = Phase.Map; Time.timeScale = 1; Time.fixedDeltaTime = .02f; run.Save(); HUD.Show(false); if (stageCar) Destroy(stageCar); AudioMan.Music("music_menu"); Menu.I.Map(); }
-        public bool CanEnter(MapNode n) { if (n.row != run.row + 1) return false; return run.row < 0 || map[run.row, run.col].next.Contains(n.col); }
+        public bool CanEnter(MapNode n) { if (n.row != run.row + 1) return false; if (run.row < 0) return true; var at = map[run.row, run.col]; return at == null || at.next.Contains(n.col); }
 
         public void Enter(MapNode n)
         {
             if (RoadPick(n)) return;
             node = n; run.row = n.row; run.col = n.col; run.path.Add(n.col); run.rerolls = 0;
+            if (n.type == NodeType.Event && n.row >= 2 && run.Rng(61).NextDouble() < .18) n = node = new MapNode { row = n.row, col = n.col, type = NodeType.Fight, ambush = true };
             switch (n.type)
             {
-                case NodeType.Event: phase = Phase.Choice; Menu.I.Event(PickEvent()); break; case NodeType.Shop: phase = Phase.Choice; Menu.I.Shop(); break; case NodeType.Repair: phase = Phase.Choice; Menu.I.Repair(); break;
+                case NodeType.Event: phase = Phase.Choice; Menu.I.Event(PickEvent()); break; case NodeType.Shop: phase = Phase.Choice; Menu.I.Shop(); break; case NodeType.Repair: phase = Phase.Choice; Menu.I.Repair(); break; case NodeType.Market: phase = Phase.Choice; Menu.I.Market(); break;
                 case NodeType.Crate: phase = Phase.Choice; run.scrap += 15; Menu.I.Reward("SUPPLY CRATE", "Take one. You also pocket 15 scrap.", .35f); break; default: BeginFight(); break;
             }
         }
@@ -104,13 +111,13 @@ namespace SlagBowl
         {
             HUD.Title(enc.Title, enc.Brief); yield return new WaitForSeconds(2.1f); HUD.Big(node != null && node.type == NodeType.Range ? "GO!" : "WRECK 'EM", .9f); AudioMan.UI("go"); phase = Phase.Fight;
         }
-        public int EnemiesAlive { get { int n = 0; foreach (var v in vehicles) if (v && !v.isPlayer && !v.human && v.Alive) n++; return n; } }
+        public int EnemiesAlive { get { int n = 0; foreach (var v in vehicles) if (v && (!v.isPlayer || Net.Foes) && !v.human && v.Alive) n++; return n; } }
         public void AddScrap(int n) { if (run == null) return; run.scrap += n; HUD.ScrapTick(n); }
 
         public void OnDeath(Vehicle v, Vehicle by, string src)
         {
-            bool trap = by == null && Hazards.Is(src); if (trap && !v.isPlayer && !Derby) HUD.Feed(src, "flattened", v.driver, false, false);
-            if (v.isPlayer) { Highlights.Wrecked(v, by); HUD.Feed(by != null ? by.driver : trap ? src : "YOU", by != null ? src : trap ? "wrecked" : "wrecked yourself", by != null || trap ? "YOU" : "", false, true); if (Derby) MatchDeath(v, by, src); if (Net.Fight) { fellTo = by != null ? by.driver + ", " + src.ToLower() : trap ? "the " + src.ToLower() : "your own explosives"; StartCoroutine(Spectate(by)); return; } StartCoroutine(Wrecked(by != null ? by.driver + ", " + src.ToLower() : trap ? "the " + src.ToLower() : "your own explosives")); return; }
+            if (match && Net.Fight) by = Net.I.Latest(by); if (v.role == Role.Hauler && enc) enc.caught = true; if (v.loot > 0 && by != null) { ScrapBit.Burst(v.Center, v.loot, true); v.loot = 0; } if (GangDeath(v, by, src)) return; bool trap = by == null && Hazards.Is(src); if (trap && !v.isPlayer && !Derby) HUD.Feed(src, "flattened", v.driver, false, false);
+            if (v.isPlayer) { Highlights.Wrecked(v, by); HUD.Feed(by != null ? by.driver : trap ? src : "YOU", by != null ? src : trap ? "wrecked" : "wrecked yourself", by != null || trap ? "YOU" : "", false, true); if (Derby) MatchDeath(v, by, src); if (Net.Fight) { fellTo = by != null ? by.driver + ", " + src.ToLower() : trap ? "the " + src.ToLower() : "your own explosives"; StartCoroutine(match ? Comeback(by) : Spectate(by)); return; } StartCoroutine(Wrecked(by != null ? by.driver + ", " + src.ToLower() : trap ? "the " + src.ToLower() : "your own explosives")); return; }
             if (v.human && !match) { HUD.Toast(v.driver + " IS WRECKED", Kit.Red); return; } if (by != null && by.isPlayer) Highlights.Kill(v, src);
             if (Derby) HUD.Feed(by != null ? by.driver : v.driver, by != null ? src : "wrecked", by != null ? v.driver : "", by != null && by.isPlayer, false);
             if (match) { MatchDeath(v, by, src); StartCoroutine(Forget(v)); return; }
@@ -130,10 +137,13 @@ namespace SlagBowl
         public void Cleared() { if (phase != Phase.Fight) return; if (Net.Hosting) Net.I.SendClear(); StartCoroutine(ClearedRoutine()); }
         IEnumerator ClearedRoutine()
         {
-            phase = Phase.Cleared; ScrapBit.Vacuum = true; bool range = node.type == NodeType.Range, swept = range && TargetRange.Left <= 0; HUD.Big(range ? (swept ? "ALL TARGETS DOWN" : "TIME!") : node.type == NodeType.Boss ? (run.finale ? "MECH WRECKED" : "BOSS WRECKED") : Derby ? (match && matchTeams ? "YOUR TEAM WINS" : "LAST ONE ROLLING") : "CLEARED", 2.2f); AudioMan.UI("win"); if (!Net.On) { Time.timeScale = .35f; Time.fixedDeltaTime = .007f; } yield return new WaitForSecondsRealtime(.9f); Time.timeScale = 1; Time.fixedDeltaTime = .02f; yield return new WaitForSeconds(1.9f);
-            if (match) { FinishMatch(true); yield break; } foreach (var b in ScrapBit.All.ToArray()) b.Collect(); run.hp = Net.On && !player.Alive ? Revive : Mathf.Max(.02f, player.health / player.maxHealth); if (Net.I) Net.I.FightOver(); run.flats = player.FlatMask; run.panels = player.PanelMask; run.time += matchTime; run.fights++; phase = Phase.Choice; HUD.Show(false);
-            if (node.type == NodeType.Boss) Career.Add("bosses"); if (node.type == NodeType.Boss && run.finale) { Finish(true, ""); yield break; }
-            if (node.type == NodeType.Boss) { run.Heal(.6f); run.flats = 0; run.scrap += 40; Menu.I.Reward(EnemyKind.BossName[run.act] + " IS SCRAP", "Pick a trophy. 60% armor repaired, new tires, +40 scrap.", .62f); } else if (range) { if (swept) { Career.Add("range"); var prize = run.Prize(GameTuning.I.rangeLuck); if (prize != null) run.Take(prize); else run.scrap += 60; Menu.I.Prize("RANGE CLEARED", "Every target down with " + Mathf.CeilToInt(enc.timer) + "s to spare. The range owner hands over a prize.", prize); } else { int pay = TargetRange.Hit * GameTuning.I.rangeScrap; run.scrap += pay; Menu.I.Result("TIME'S UP", "You smashed " + TargetRange.Hit + " of " + TargetRange.Total + " targets. The range owner pays " + pay + " scrap for the damage.\n\nHit every target next time for a rare prize."); } TargetRange.Clear(); }
+            phase = Phase.Cleared; ScrapBit.Vacuum = true; bool range = node.type == NodeType.Range, swept = range && TargetRange.Left <= 0; bool fled = enc.goal == Goal.Convoy && !enc.caught; HUD.Big(fled ? "IT GOT AWAY" : range ? (swept ? "ALL TARGETS DOWN" : "TIME!") : node.type == NodeType.Boss ? (run.finale ? "MECH WRECKED" : "BOSS WRECKED") : Derby ? (match && matchTeams ? "YOUR TEAM WINS" : "LAST ONE ROLLING") : "CLEARED", 2.2f); AudioMan.UI("win"); if (!Net.On) { Time.timeScale = .35f; Time.fixedDeltaTime = .007f; } yield return new WaitForSecondsRealtime(.9f); Time.timeScale = 1; Time.fixedDeltaTime = .02f; yield return new WaitForSeconds(1.9f);
+            if (match) { FinishMatch(true); yield break; } if (GangCleared()) yield break; foreach (var b in ScrapBit.All.ToArray()) b.Collect(); run.hp = Net.On && !player.Alive ? Revive : Mathf.Max(.02f, player.health / player.maxHealth); if (Net.I) Net.I.FightOver(); run.flats = player.FlatMask; run.panels = player.PanelMask; run.time += matchTime; run.fights++; phase = Phase.Choice; HUD.Show(false);
+            if (node.type == NodeType.Boss) Career.Add("bosses"); if (node.type == NodeType.Boss && run.finale) { if (Net.Villains) GangFinish(Net.HeroSlot); else Finish(true, ""); yield break; }
+            if (node.type == NodeType.Boss) { run.Heal(.6f); run.flats = 0; run.scrap += 40; var off = run.PullBad(); Menu.I.Reward(EnemyKind.BossName[run.act] + " IS SCRAP", "Pick a trophy. 60% armor repaired, new tires, +40 scrap" + (off != null ? ", and the " + off.name + " is gone." : "."), .62f); } else if (range) { if (swept) { Career.Add("range"); var prize = run.Prize(GameTuning.I.rangeLuck); if (prize != null) run.Take(prize); else run.scrap += 60; Menu.I.Prize("RANGE CLEARED", "Every target down with " + Mathf.CeilToInt(enc.timer) + "s to spare. The range owner hands over a prize.", prize); } else { int pay = TargetRange.Hit * GameTuning.I.rangeScrap; run.scrap += pay; Menu.I.Result("TIME'S UP", "You smashed " + TargetRange.Hit + " of " + TargetRange.Total + " targets. The range owner pays " + pay + " scrap for the damage.\n\nHit every target next time for a rare prize."); } TargetRange.Clear(); }
+            else if (fled) { run.scrap += 10; Menu.I.Result("THE HAULER GOT AWAY", "It crashes through the gate and is gone, dropping a few things on the way. +10 scrap.\n\nWreck it in time and you get its cargo."); }
+            else if (enc.goal == Goal.Convoy) { run.scrap += 25; run.Heal(.08f); Menu.I.Reward("CONVOY WRECKED", "The cargo is yours: 25 scrap, and a better class of upgrade.", .32f); }
+            else if (node.ambush) { run.Heal(.08f); Menu.I.Reward("AMBUSH SURVIVED", "They brought good parts. Pick one.", .18f); }
             else if (node.type == NodeType.Elite) Menu.I.Reward("ELITE WRECKED", "Pick one. Elites carry better parts.", .3f); else { run.Heal(.08f); Menu.I.Reward("FIGHT WON", "Field repair: +8% armor. Now bolt on one upgrade.", 0); }
         }
         /// <summary>Called when a node is finished, whatever kind it was.</summary>
@@ -158,7 +168,7 @@ namespace SlagBowl
         }
         void Finish(bool win, string by)
         {
-            phase = Phase.Over; int rows = run.act * RunState.Rows + Mathf.Max(0, run.row); chromeEarned = Mathf.RoundToInt((rows * 6 + run.act * 40 + run.kills + (win ? 200 : 0)) * (1 + .2f * run.heat)); Chrome += chromeEarned; if (win && run.heat >= MaxHeat) PlayerPrefs.SetInt("maxheat", Mathf.Min(5, run.heat + 1)); if (rows > PlayerPrefs.GetInt("best", 0)) PlayerPrefs.SetInt("best", rows);
+            phase = Phase.Over; int rows = run.act * RunState.Rows + Mathf.Max(0, run.row); chromeEarned = Mathf.RoundToInt((rows * 6 + run.act * 40 + run.kills + (win ? 200 : 0)) * (1 + .2f * run.heat)); Chrome += chromeEarned; if (win && run.heat >= MaxHeat) PlayerPrefs.SetInt("maxheat", Mathf.Min(5, run.heat + 1)); if (rows > RunState.Best) PlayerPrefs.SetInt("best_stop", rows);
             Career.Add("runs"); Career.Add("chrome", chromeEarned); if (win) { Career.Raise("heat", MaxHeat); Career.Add("wins"); } RunState.Delete(); HUD.Show(false); if (Net.On) { Net.I.RoadDone(); Menu.I.Results(win, by); } else Highlights.Reel(() => Menu.I.Results(win, by));
         }
         public void Abandon() { Pause(false); if (phase == Phase.Over) return; if (match || Net.On) { ShowMenu(); return; } Finish(false, "cold feet"); }
@@ -169,8 +179,8 @@ namespace SlagBowl
         {
             GameInput.Poll(); OnlineRules(); if (Fighting) { matchTime += Time.deltaTime; }
             if ((phase == Phase.Fight || phase == Phase.Intro) && GameInput.PauseDown) { if (paused) Menu.I.Resume(); else { Pause(true); Menu.I.PauseScreen(); } }
-            bool free = phase != Phase.Fight && phase != Phase.Intro && phase != Phase.Cleared || paused || Cheats.PanelOpen; Cursor.visible = free && !GameInput.GamepadActive; Cursor.lockState = free ? CursorLockMode.None : CursorLockMode.Locked;
-            if (phase == Phase.Menu && Menu.I) { if (Menu.I.showroom || !Menu.I.canvas.gameObject.activeSelf) Attract.End(); else Attract.Begin(); }
+            bool free = phase != Phase.Fight && phase != Phase.Intro && phase != Phase.Cleared || paused || Picking || Cheats.PanelOpen; Cursor.visible = free && !GameInput.GamepadActive; Cursor.lockState = free ? CursorLockMode.None : CursorLockMode.Locked;
+            if (phase == Phase.Menu && Menu.I) { if (!Menu.LiveDerby || Menu.I.showroom || !Menu.I.canvas.gameObject.activeSelf) Attract.End(); else Attract.Begin(); }
             if (phase == Phase.Menu && stageCar && !Attract.On)
             {
                 Showroom.Frame(cam.cam, arena.stage); if (stageJet != null) stageJet.Set(Menu.I && Menu.I.flames, Mathf.Min(.05f, Time.unscaledDeltaTime));

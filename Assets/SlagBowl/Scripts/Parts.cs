@@ -114,7 +114,7 @@ namespace SlagBowl
 
         void HitParts(float dmg, Vector3 point, Vehicle by, string source)
         {
-            if (source == "Fire" || source == "Arc" || source == "Toxic sludge" || dmg <= 0) return; var l = transform.InverseTransformPoint(point); if (l.sqrMagnitude > 64) l = l.normalized * 3; var T = GameTuning.I;
+            if (flying) return; /* a helicopter hides a car, which must not lose tires or panels */ if (source == "Fire" || source == "Arc" || source == "Toxic sludge" || dmg <= 0) return; var l = transform.InverseTransformPoint(point); if (l.sqrMagnitude > 64) l = l.normalized * 3; var T = GameTuning.I;
             int w = NearestWheel(l, true); if (w >= 0) { tires[w].wear += dmg; if (tires[w].wear >= tires[w].limit) BlowTire(w, by); }
             Panel near = null; float bd = 1e9f; foreach (var p in panels) { if (p.state == 2) continue; float d = (p.t.localPosition + p.t.GetComponent<MeshFilter>().sharedMesh.bounds.center - l).sqrMagnitude; if (d < bd) { bd = d; near = p; } }
             if (near != null) { near.wear += dmg; float off = maxHealth * T.panelShare; if (near.wear >= off) Drop(near); else if (near.state == 0 && near.wear > off * .45f) Loosen(near); }
@@ -124,13 +124,13 @@ namespace SlagBowl
         void Loosen(Panel p) { p.state = 1; p.under.SetActive(true); p.speed = 260; FX.Sparks(p.t.position, Vector3.up, 8, 8); AudioMan.Play("bounce", p.t.position, .5f, .8f); }
         void Drop(Panel p, bool quiet = false)
         {
-            p.state = 2; p.under.SetActive(true); if (!quiet) { Debris(p.t, car.Body.linearVelocity * .6f + (p.t.position - transform.position).normalized * 4 + Vector3.up * Random.Range(5f, 8f)); FX.Sparks(p.t.position, Vector3.up, 12, 12); AudioMan.Play("panel", p.t.position, .8f, Random.Range(.85f, 1.15f)); } p.t.gameObject.SetActive(false);
+            if (flying) return; p.state = 2; p.under.SetActive(true); if (!quiet) { Debris(p.t, car.Body.linearVelocity * .6f + (p.t.position - transform.position).normalized * 4 + Vector3.up * Random.Range(5f, 8f)); FX.Sparks(p.t.position, Vector3.up, 12, 12); AudioMan.Play("panel", p.t.position, .8f, Random.Range(.85f, 1.15f)); } p.t.gameObject.SetActive(false);
         }
 
         /// <summary>Tears a tire off. The car then runs on the bare rim: slower, lower at that corner and pulling to that side.</summary>
         public bool BlowTire(int i, Vehicle by, bool quiet = false)
         {
-            if (car.walker) return false; // the mech has feet, not tires
+            if (car.walker || flying) return false; // the mech has feet and a helicopter has skids, not tires
             if (i < 0 || i >= tires.Count || tires[i].flat || Flats >= GameTuning.I.maxRims || !quiet && Time.time < popNext) return false; popNext = Time.time + 1.2f; var t = tires[i]; t.flat = true; var w = rig.wheels[i]; float R = car.SetRim(i, true); if (!t.rim) t.rim = BuildRim(w, R, rig.rim, rig.pivots[i].x > 0, mat); t.rim.SetActive(true); w.GetComponent<MeshRenderer>().enabled = false;
             if (!rimLoop) rimLoop = AudioMan.Loop(gameObject, "rim", 55); if (quiet) return true; ThrowTire(w); FX.Sparks(w.position, Vector3.up, 16, 12); FX.Dust(w.position, 6, 1.3f); AudioMan.Play("tirepop", w.position, 1, Random.Range(.9f, 1.1f), 120);
             car.Body.AddTorque(transform.up * Mathf.Sign(rig.pivots[i].x) * Mathf.Min(3, Mathf.Abs(car.ForwardSpeed) * .12f), ForceMode.VelocityChange);

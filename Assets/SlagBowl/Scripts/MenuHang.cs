@@ -75,7 +75,7 @@ namespace SlagBowl
     /// <summary>One upgrade on its crane chain: the part and a torn car panel swing from a hook as two pendulums. Lights up and comes closer when selected.</summary>
     public class Hang : MonoBehaviour, IPointerMoveHandler, IPointerDownHandler, ISelectHandler, IDeselectHandler
     {
-        public RectTransform swing, sling, panel; public PartView part; public RawImage fire; public Image face; public Graphic[] steel; public Text call; public bool callAlways, blocked; public Color callIdle; /* how bright it is when not selected, and how much the part turns */ public float idle = .66f, partIdle = .76f, calm = 1; Button button; RawImage glow;
+        public RectTransform swing, sling, panel; public PartView part; public RawImage fire; public Image face; public Graphic[] steel; public Text call; public bool callAlways, blocked; public Color callIdle; /* how bright it is when not selected, and how much the part turns */ public float idle = .66f, partIdle = .76f, calm = 1, shine = 1; Button button; RawImage glow;
         float th, om, t2, o2, near, drop, fall = -1, phase, spin, haul = -1; Vector2 homeSling; bool lit, landed = true, falling; Vector2 v; float turn;
         public void Init(Button b, int index, RawImage g) { button = b; glow = g; phase = index * 1.9f; homeSling = sling ? sling.anchoredPosition : Vector2.zero; spin = Mathf.Sin(phase) * 22; Pose(0); }
         /// <summary>Let down on the crane, after a wait in seconds.</summary>
@@ -107,7 +107,7 @@ namespace SlagBowl
             for (int i = 0; i < 3 && dt > 0; i++) { float h = dt / 3, a = -4.6f * Mathf.Sin(th) - .75f * om; om += a * h; th = Mathf.Clamp(th + om * h, -.09f, .09f); o2 += (-13 * t2 - 2.1f * o2 - a * .4f) * h; t2 = Mathf.Clamp(t2 + o2 * h, -.11f, .11f); }
             float now = Application.isPlaying ? Time.unscaledTime : 0, k = Mathf.SmoothStep(0, 1, near), light = Mathf.Lerp(blocked ? .42f : idle, 1, k); swing.localRotation = Quaternion.Euler(0, 0, (th + .011f * Mathf.Sin(now * 1.55f + phase)) * Mathf.Rad2Deg); swing.localScale = Vector3.one * (1 + .055f * k); swing.anchoredPosition = new Vector2(0, drop);
             if (!sling) return; sling.localRotation = Quaternion.Euler(0, 0, (t2 + .013f * Mathf.Sin(now * 1.1f + phase * 1.7f)) * Mathf.Rad2Deg + turn);
-            foreach (var g in steel) if (g) g.color = new Color(light, light, light, 1); if (glow) { var c = glow.color; c.a = .5f * k; glow.color = c; }
+            foreach (var g in steel) if (g) g.color = new Color(light, light, light, 1); if (glow) { var c = glow.color; c.a = .5f * k * shine; glow.color = c; }
             if (part) { if (k > .02f) spin += dt * 58 * k; else spin = Mathf.MoveTowardsAngle(spin, Mathf.Sin(phase) * 22, dt * 80); part.yaw = (spin + 24 * Mathf.Sin(now * .9f + phase) * (1 - k)) * calm; part.roll = falling ? turn * 1.4f : 0; part.lit = Mathf.Lerp(blocked ? .4f : partIdle, Mathf.Max(partIdle, 1.12f), k); if (dt == 0) part.Draw(); }
             if (fire) fire.color = new Color(1, 1, 1, falling ? 0 : Mathf.Lerp(.75f, 1, k)); if (call) { var c = callAlways ? Color.Lerp(callIdle, blocked ? callIdle : Color.white, k * .55f) : callIdle; if (!callAlways) c.a *= falling ? 0 : k; else if (falling) c.a = 0; call.color = c; }
         }
@@ -184,7 +184,7 @@ namespace SlagBowl
             if (up == null) { int lv = Mathf.Min(4, have + (fitted ? 0 : 1)); Tally("LEVEL " + lv, Kit.Green, have, lv - have, 4, y + 12); y += 32; }
             else
             {
-                var sets = BuildSet.Of(up.id); int add = fitted ? 0 : 1; string next = BuildSet.NextBonus(up.id, run, add, out bool now);
+                var sets = BuildSet.Of(up.id); int add = fitted ? 0 : 1; string next = BuildSet.NextBonus(up.id, run, add, out bool now); if (o.bad != null) next = ""; /* the bad part needs the room */
                 if (sets.Count > 0)
                 {
                     if (next != "") { var q = Steel.Para(t, next.Replace("UNLOCKED:", "UNLOCKS:"), 21, 18, C(now ? Kit.Gold : District.Rgb(0xB9AF9F)), Kit.CC, Vector2.zero, new Vector2(336, 50), TextAnchor.MiddleCenter); float nh = Mathf.Min(50, q.preferredHeight); q.rectTransform.anchoredPosition = new Vector2(0, y + nh / 2 - 4); y += nh; }
@@ -222,9 +222,9 @@ namespace SlagBowl
             }
         }
         /// <summary>The dashboard along the bottom of every run screen: an armor dial, a scrap counter and the guns on the roof. keys: space to leave for buttons at the right. caps: the builds as well, when there is room.</summary>
-        void RunStrip(RectTransform p = null, float keys = 0, bool caps = true)
+        void RunStrip(RectTransform p = null, float keys = 0, bool caps = true, bool roof = true)
         {
-            if (!p) p = page; var r = G.run; float W = p.rect.width, max = r.MaxHealth; var d = Kit.Rect(p, "Dashboard", Kit.BC, Vector2.zero, new Vector2(W, 190)); var shade = Kit.Rect(d, "Shade", Kit.BC, new Vector2(0, -80), new Vector2(W + 700, 330)); Deck.Fade(shade, true, .92f, Vector2.zero, Vector2.one); const float S = 172;
+            if (!p) p = page; var r = G.run; float W = p.rect.width, max = r.MaxHealth; var d = Kit.Rect(p, "Dashboard", Kit.BC, Vector2.zero, new Vector2(W, 190)); var shade = Kit.Rect(d, "Shade", Kit.BC, new Vector2(0, -80), new Vector2(W + 700, 330)); if (roof) Deck.Fade(shade, true, .92f, Vector2.zero, Vector2.one); const float S = 172;
 
             // armor, on a dial like the one in a fight
             var a = Steel.Dial(d, Kit.BL, new Vector2(22, 6), S, "menu_bezel"); var hot = r.hp > .5f ? Kit.Green : r.hp > .25f ? Kit.Amber : Kit.Red; for (int i = 0; i <= 20; i++) { float ang = (225 - 270 * i / 20f) * Mathf.Deg2Rad; bool big = i % 5 == 0; var m = Kit.Img(a, null, i <= 5 ? Kit.Red : r.hp * 20 >= i - .01f ? hot : new Color(1, 1, 1, .32f), Kit.CC, new Vector2(Mathf.Cos(ang), Mathf.Sin(ang)) * (big ? 57 : 60), new Vector2(big ? 14 : 8, big ? 4 : 2.5f)); m.rectTransform.localRotation = Quaternion.Euler(0, 0, ang * Mathf.Rad2Deg); }
@@ -233,7 +233,7 @@ namespace SlagBowl
 
             // scrap, on the same drums as in a fight
             var s = Steel.Dial(d, Kit.BL, new Vector2(204, 6), S, "menu_bezel"); Steel.Line(s, "SCRAP", 22, Kit.Gold, Kit.CC, new Vector2(0, 38), new Vector2(100, 26), TextAnchor.MiddleCenter); var roll = s.gameObject.AddComponent<ScrapRoll>(); roll.drum = new Text[4]; roll.want = r.scrap;
-            for (int i = 0; i < 4; i++) { var q = Kit.Img(s, "Tex/hud_drum", Color.white, Kit.CC, new Vector2(-43.5f + i * 29, -4), new Vector2(27, 48)); roll.drum[i] = Kit.Txt(q.transform, "0", 35, Kit.Gold, Kit.CC, Vector2.zero, new Vector2(40, 46), TextAnchor.MiddleCenter, true); } roll.Begin(r);
+            for (int i = 0; i < 4; i++) { var q = Kit.Img(s, "Tex/hud_drum", Color.white, Kit.CC, new Vector2(-43.5f + i * 29, -4), new Vector2(27, 48)); roll.drum[i] = Kit.Txt(q.transform, "0", 35, Kit.Gold, Kit.CC, Vector2.zero, new Vector2(40, 46), TextAnchor.MiddleCenter, true); } roll.Begin(r); if (!roof) return;
 
             // the roof guns, and a mark for each mount that is still free
             int bays = Mathf.Max(RunState.MaxWeapons, r.WeaponCount), had = 0; float x = 396, end = W - keys - 20, step = Mathf.Min(124, (end - x) / bays), g = Mathf.Min(1, step / 124);
@@ -242,7 +242,7 @@ namespace SlagBowl
                 bool gun = i < GameTuning.Guns; if (gun && r.weapons[i] == 0) continue; if (!gun) { while (had < bays) { Steel.Line(d, "EMPTY\nMOUNT", 18, Steel.A(Steel.Dust, .4f), Kit.BL, new Vector2(x + had * step, 40), new Vector2(116 * g, 70), TextAnchor.MiddleCenter); had++; } break; }
                 var pv = PartView.Make(d, "gun" + i, Vector2.zero, 152 * g); var pr = (RectTransform)pv.transform; pr.anchorMin = pr.anchorMax = Kit.BL; pr.anchoredPosition = new Vector2(x + had * step + 58 * g, 92); pv.yaw = -14; pv.lit = .95f; pv.Draw(); for (int q = 0; q < 4; q++) { var m = Kit.Img(d, null, q < r.weapons[i] ? Kit.Green : new Color(1, 1, 1, .2f), Kit.BL, new Vector2(x + had * step + (34 + q * 13) * g, 24), new Vector2(5, 18)); m.rectTransform.localRotation = Quaternion.Euler(0, 0, -10); } had++;
             }
-            x += bays * step + 14; if (caps) Caps(d, false, x, end - x);
+            x += bays * step + 14; if (caps || end - x < 330) BadLine(d, 396, end - 396); else BadSide(d, x + 12, end - x - 20); if (caps) Caps(d, false, x, end - x);
         }
     }
 

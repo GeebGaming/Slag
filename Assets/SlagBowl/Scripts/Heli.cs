@@ -8,7 +8,7 @@ namespace SlagBowl
     /// </summary>
     public partial class Heli : MonoBehaviour
     {
-        Vehicle v; int kind; Transform rotor, tail, body; AudioSource chop; float orbit, dir = 1, alt, burst, wait = 3, volley, rotorSpin = 1, swap; bool crashed; Vector3 vel;
+        Vehicle v; int kind; Transform rotor, rotor2, tail, body; Vector3 muzzle; AudioSource chop; float orbit, dir = 1, alt, burst, wait = 3, volley, rotorSpin = 1, swap; bool crashed; Vector3 vel;
         public static bool IsHeli(Vehicle v) { return v && v.GetComponent<Heli>(); }
 
         public static Heli Fit(Vehicle v, int kind)
@@ -16,14 +16,31 @@ namespace SlagBowl
             var h = v.gameObject.AddComponent<Heli>(); h.v = v; h.kind = kind; v.flying = true; v.hasGun = false; v.mods.tire = 1000;
             foreach (var r in v.rig.root.GetComponentsInChildren<Renderer>()) r.enabled = false; foreach (var l in v.GetComponentsInChildren<Light>()) l.enabled = false;
             v.car.enabled = false; var b = v.car.Body; b.useGravity = false; b.linearDamping = 0; b.angularDamping = 4; b.constraints = RigidbodyConstraints.None; b.position = b.position + Vector3.up * 26; b.linearVelocity = Vector3.down * 4;
-            h.orbit = Random.value * 360; h.dir = Random.value < .5f ? 1 : -1; h.wait = Random.Range(2.5f, 4f); h.Build();
+            h.orbit = Random.value * 360; h.dir = Random.value < .5f ? 1 : -1; h.wait = Random.Range(2.5f, 4f); h.Build(v.rig.bounds.center.y);
             h.chop = v.gameObject.AddComponent<AudioSource>(); h.chop.clip = Assets.Sfx("rotor"); h.chop.loop = true; h.chop.spatialBlend = 1; h.chop.minDistance = 12; h.chop.maxDistance = 140; h.chop.rolloffMode = AudioRolloffMode.Linear; h.chop.volume = .55f; h.chop.dopplerLevel = 0; h.chop.Play(); return h;
         }
 
-        void Build()
+        // The models: a news helicopter and a sky crane take turns with the gatling gun, the attack helicopter carries the missiles. Muzzle: where the shots leave, for the right side.
+        static readonly (string name, Color paint, Vector3 muzzle)[] Looks = { ("news", new Color(.2f, .38f, .62f), new Vector3(0, -1.02f, 3.1f)), ("crane", new Color(.62f, .25f, .07f), new Vector3(0, -1.42f, 3.25f)), ("attack", new Color(.36f, .39f, .27f), new Vector3(2.35f, -.62f, 1.1f)) };
+        static int turn;
+        /// <summary>Editor tests: always this model for the gatling helicopter (0 news, 1 crane).</summary>
+        public static int Always = -1;
+        public string Model { get; private set; } public int Kind { get { return kind; } } public int Pick { get { return pick; } } int pick = -1;
+
+        /// <summary>The store pack's helicopter in the game's own worn paint. False when its files are missing or the old models are asked for.</summary>
+        bool Modelled(float y)
         {
+            int k = pick = pick >= 0 ? pick : kind == 2 ? 2 : Always >= 0 ? Always : (Net.On ? v.netId : turn++) & 1; /* online every player must see the same one */ var L = Looks[k]; if (!PackModel.HeliMesh(L.name, "Body", Perf.Low, out _)) return false; var mat = PackModel.Mat("e73329", L.paint);
+            body = new GameObject("Helicopter").transform; body.SetParent(transform, false); body.localPosition = Vector3.up * y; Model = L.name; muzzle = L.muzzle;
+            Transform P(string part) { var m = PackModel.HeliMesh(L.name, part, Perf.Low, out var at); if (!m) return null; var g = Geo.Obj(part, m, mat, body, at, Quaternion.identity).transform; if (v) v.Wears(g.GetComponent<Renderer>()); return g; }
+            P("Body"); rotor = P("Rotor"); rotor2 = P("Rotor2"); tail = P("Tail"); return true;
+        }
+
+        void Build(float y)
+        {
+            muzzle = kind == 2 ? new Vector3(1.8f, -.4f, 1.3f) : new Vector3(0, -.95f, 3.3f); if (Modelled(y)) return;
             bool m = kind == 2; var hull = Assets.Surface("metal", m ? new Color(.2f, .21f, .23f) : new Color(.27f, .3f, .22f), .35f, .5f); var dark = Assets.Surface("metal", new Color(.1f, .1f, .11f), .3f, .7f); var paint = Assets.Surface("", m ? new Color(.85f, .16f, .1f) : new Color(.95f, .7f, .15f), .3f);
-            var glass = Assets.Surface("", new Color(.05f, .09f, .12f), .9f, .2f, .35f); float y = v.rig.bounds.center.y;
+            var glass = Assets.Surface("", new Color(.05f, .09f, .12f), .9f, .2f, .35f);
             body = new GameObject("Helicopter").transform; body.SetParent(transform, false); body.localPosition = Vector3.up * y;
             Transform P(string n, Mesh mesh, Material mat, Vector3 at, Vector3 size, Vector3 rot) { var g = Geo.Obj(n, mesh, mat, body, at, Quaternion.Euler(rot)).transform; g.localScale = size; return g; }
             var ball = Geo.Puff(); var cube = Geo.Box(Vector3.one); var tube = Geo.Cylinder(.5f, 1, 10);
@@ -37,7 +54,11 @@ namespace SlagBowl
             else { P("Gun", tube, dark, new Vector3(0, -.95f, 2), new Vector3(.36f, 1.3f, .36f), new Vector3(90, 0, 0)); P("Barrels", tube, dark, new Vector3(0, -.95f, 2.85f), new Vector3(.2f, .7f, .2f), new Vector3(90, 0, 0)); }
         }
 
-        Vector3 Muzzle(int side) { return body.TransformPoint(kind == 2 ? new Vector3(side * 1.8f, -.4f, 1.3f) : new Vector3(0, -.95f, 3.3f)); }
+        /// <summary>Only the look, for a replay: the same model with turning rotors and nobody flying it.</summary>
+        public static Heli Stand(GameObject on, int kind, int pick, float y) { var h = on.AddComponent<Heli>(); h.kind = kind; h.pick = pick; h.Build(y); return h; }
+        public void Shot() { rotorSpin = .4f; }
+
+        Vector3 Muzzle(int side) { return body.TransformPoint(side * muzzle.x, muzzle.y, muzzle.z); }
 
         void FixedUpdate()
         {
@@ -92,13 +113,13 @@ namespace SlagBowl
             if (Random.value < dt * 30) FX.Smoke(body.TransformPoint(0, .4f, -2.5f), 1.6f, .1f, .6f, Vector3.up * 2, 1.6f);
             if (Physics.Raycast(b.position + Vector3.up, Vector3.down, out var h, 2.6f, Layers.World, QueryTriggerInteraction.Ignore))
             {   // hits the ground: one more explosion that hurts anyone underneath
-                crashed = true; FX.Explosion(h.point + Vector3.up, 9, "explosion_big"); Explode.Damage(h.point + Vector3.up, 9, 34, 10, v.lastAttacker, v, "Chopper crash"); if (rotor) rotor.gameObject.SetActive(false); if (chop) chop.Stop(); b.angularDamping = 2;
+                crashed = true; FX.Explosion(h.point + Vector3.up, 9, "explosion_big"); Explode.Damage(h.point + Vector3.up, 9, 34, 10, v.lastAttacker, v, "Chopper crash"); if (rotor) rotor.gameObject.SetActive(false); if (rotor2) rotor2.gameObject.SetActive(false); if (chop) chop.Stop(); b.angularDamping = 2;
             }
         }
 
         void LateUpdate()
         {
-            if (!rotor) return; rotor.Rotate(0, 1500 * rotorSpin * Time.deltaTime, 0, Space.Self); tail.Rotate(2400 * rotorSpin * Time.deltaTime, 0, 0, Space.Self); if (chop && v.Alive) chop.pitch = (.95f + vel.magnitude * .006f) * AudioMan.Warp;
+            if (!rotor) return; rotor.Rotate(0, 1500 * rotorSpin * Time.deltaTime, 0, Space.Self); if (rotor2) rotor2.Rotate(0, -1500 * rotorSpin * Time.deltaTime, 0, Space.Self); if (tail) tail.Rotate(2400 * rotorSpin * Time.deltaTime, 0, 0, Space.Self); if (chop && v.Alive) chop.pitch = (.95f + vel.magnitude * .006f) * AudioMan.Warp;
         }
     }
 }

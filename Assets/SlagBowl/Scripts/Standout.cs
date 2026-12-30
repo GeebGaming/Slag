@@ -53,7 +53,7 @@ namespace SlagBowl
                 if (!v || !v.Alive) continue; bool me = v == G.player; float want = 0;
                 if (!off)
                 {
-                    if (me) want = C.Seat > .1f ? 0 : Mathf.Max(C.Loose, Murk(eye, v.Center)); else if (v.boss) want = Mathf.Max(.6f, Murk(eye, v.Center)); else if (v.team != G.player.team && Vector3.Distance(eye, v.Center) < 90) want = Murk(eye, v.Center);
+                    if (me) want = C.Seat > .1f ? 0 : Mathf.Max(C.Loose, Murk(eye, v.Center)); else if (v.boss) want = Mathf.Max(.6f, Murk(eye, v.Center)); else if (Net.Mate(v)) want = 1; else if (Net.Person(v)) want = Vector3.Distance(eye, v.Center) < 140 ? Mathf.Max(.7f, Murk(eye, v.Center)) : 0; else if (v.team != G.player.team && Vector3.Distance(eye, v.Center) < 90) want = Murk(eye, v.Center);
                 }
                 if (!looks.TryGetValue(v, out var l)) { if (want <= 0) continue; looks[v] = l = new Look(); }
                 l.k = Mathf.MoveTowards(l.k, want, dt * (want > l.k ? 7 : 2.5f)); if (l.k <= .02f) continue;
@@ -61,7 +61,7 @@ namespace SlagBowl
                 {   // guns and wheels come and go, so the list of parts is read again now and then
                     l.rescan = .5f; l.parts.Clear(); foreach (var r in v.GetComponentsInChildren<MeshRenderer>()) { var f = r.GetComponent<MeshFilter>(); if (r.enabled && f && f.sharedMesh && r.sharedMaterial && r.sharedMaterial.shader.name.EndsWith("Surface")) l.parts.Add((r, f.sharedMesh)); }
                 }
-                var c = me ? Me : v.boss ? Boss : Foe; float even = FX.Night ? .5f : 1; l.block.SetColor("_Color", c * l.k * even); l.block.SetFloat("_Body", 0); l.block.SetFloat("_Line", l.k * (v.boss ? 1.15f : 1)); l.block.SetFloat("_Ghost", 0);
+                var c = me ? Net.Fight ? Net.SeatColor(Net.Me) : Me : v.boss ? Boss : Net.Person(v) ? Net.SeatColor(v.owner) : Foe; float even = FX.Night ? .5f : 1; l.block.SetColor("_Color", c * l.k * even); l.block.SetFloat("_Body", 0); l.block.SetFloat("_Line", l.k * (v.boss ? 1.15f : Net.Mate(v) ? 1.35f : 1)); l.block.SetFloat("_Ghost", 0);
                 var rp = new RenderParams(mat) { camera = C.cam, matProps = l.block, shadowCastingMode = ShadowCastingMode.Off, receiveShadows = false };
                 foreach (var (r, m) in l.parts) if (r && r.enabled && r.transform.IsChildOf(v.transform)) for (int s = 0; s < m.subMeshCount; s++) Graphics.RenderMesh(rp, m, s, r.localToWorldMatrix);
             }

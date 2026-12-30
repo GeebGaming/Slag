@@ -19,7 +19,7 @@ namespace SlagBowl
         public static readonly List<WeaponId> Fresh = new List<WeaponId>();
         static void Seed()
         {   // credit what earlier versions of the game already recorded
-            if (PlayerPrefs.GetInt("career", 0) == 1) return; PlayerPrefs.SetInt("career", 1); int best = PlayerPrefs.GetInt("best", 0); PlayerPrefs.SetInt("c_bosses", best / RunState.Rows); PlayerPrefs.SetInt("c_runs", best > 0 ? 1 : 0);
+            if (PlayerPrefs.GetInt("career", 0) == 1) return; PlayerPrefs.SetInt("career", 1); int best = PlayerPrefs.GetInt("best", 0); PlayerPrefs.SetInt("c_bosses", best / 7); PlayerPrefs.SetInt("c_runs", best > 0 ? 1 : 0);
         }
         static void Seed2()
         {   // the counts added with Loot: credit wins, the Green Vale and all chrome ever earned from an older save

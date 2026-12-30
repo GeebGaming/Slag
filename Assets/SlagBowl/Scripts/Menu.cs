@@ -19,15 +19,26 @@ namespace SlagBowl
         }
         GameManager G { get { return GameManager.I; } }
 
-        /// <summary>True on pages that show the car on its turntable; every other menu page has the live derby behind it.</summary>
-        [NonSerialized] public bool showroom;
+        /// <summary>True on pages that show the car on its turntable; the other menu pages and the map are plain black.</summary>
+        public bool showroom { get { return stand; } set { stand = value; Backdrop(); } } bool stand;
+        /// <summary>True brings back the derby that used to play behind the main menu (Attract.cs).</summary>
+        public static bool LiveDerby = false; Image black; int seen = -1; Camera shut;
+        void Backdrop()
+        {
+            var p = G ? G.phase : GameManager.Phase.Menu; bool on = page && !stand && (p == GameManager.Phase.Map || p == GameManager.Phase.Menu && !LiveDerby); if (!black) { var sheet = Kit.Fill(canvas.transform, "Black"); sheet.anchorMin = new Vector2(-2, 0); sheet.anchorMax = new Vector2(1, 3); /* oversized: the seam between its two triangles would let light through, so it lies off the screen */ black = sheet.gameObject.AddComponent<Image>(); black.color = Color.black; black.raycastTarget = false; } black.transform.SetAsFirstSibling(); black.enabled = on;
+        }
+        /// <summary>Nothing behind the black is drawn.</summary>
+        void LateUpdate()
+        {
+            bool on = black && black.isActiveAndEnabled; if (on == (shut != null)) return; if (on) { shut = G && G.cam ? G.cam.cam : null; if (shut) { seen = shut.cullingMask; shut.cullingMask = 0; } } else { if (shut) shut.cullingMask = seen; shut = null; }
+        }
         RectTransform New(Action onBack, float dim = 0)
         {
-            showroom = garage = flames = false; Loot.Try = null; relayout = null; if (page) Destroy(page.gameObject); canvas.gameObject.SetActive(true); page = Kit.Fill(canvas.transform, "Page"); first = null; back = onBack; lastSel = null;
-            if (dim > 0) { var i = Kit.Fill(page, "Dim").gameObject.AddComponent<Image>(); i.color = new Color(.025f, .051f, .09f, Mathf.Min(.95f, dim + .12f)); } return page;
+            showroom = garage = flames = false; Loot.Try = null; relayout = null; if (page) Destroy(page.gameObject); canvas.gameObject.SetActive(true); page = Kit.Fill(canvas.transform, "Page"); Backdrop(); first = null; back = onBack; lastSel = null;
+            if (dim > 0 && !black.enabled) { var i = Kit.Fill(page, "Dim").gameObject.AddComponent<Image>(); i.color = new Color(.025f, .051f, .09f, Mathf.Min(.95f, dim + .12f)); } return page;
         }
         void Focus(Button b) { first = b; if (EventSystem.current) { EventSystem.current.SetSelectedGameObject(null); EventSystem.current.SetSelectedGameObject(b.gameObject); } }
-        public void Hide() { showroom = garage = flames = false; Loot.Try = null; relayout = null; if (page) Destroy(page.gameObject); page = null; canvas.gameObject.SetActive(false); back = null; if (EventSystem.current) EventSystem.current.SetSelectedGameObject(null); }
+        public void Hide() { showroom = garage = flames = false; Loot.Try = null; relayout = null; if (page) Destroy(page.gameObject); page = null; Backdrop(); canvas.gameObject.SetActive(false); back = null; if (EventSystem.current) EventSystem.current.SetSelectedGameObject(null); }
 
         void Update()
         {
@@ -39,7 +50,7 @@ namespace SlagBowl
         /// <summary>The heading painted on the crane beam, and a line below it.</summary>
         void Header(string s, string sub = null, bool chrome = false)
         {
-            Deck.Fade(page, false, .8f, Vector2.zero, new Vector2(.7f, 1)); Beam(page, s, null, 420); if (chrome) BeamEnd(page, null); if (sub != null) { var g = Steel.Glass(page, Kit.TL, new Vector2(40, -116), new Vector2(400, 62)); var t = Kit.Txt(g.transform, sub, 30, Kit.Paper, Kit.CC, Vector2.zero, new Vector2(400, 50), TextAnchor.MiddleCenter); float most = page.rect.width - 80; g.rectTransform.sizeDelta = new Vector2(Mathf.Min(most, t.preferredWidth + 60), 62); t.rectTransform.sizeDelta = new Vector2(Mathf.Min(most - 50, t.preferredWidth + 8), 50); t.resizeTextForBestFit = true; t.resizeTextMinSize = 18; t.resizeTextMaxSize = 30; }
+            if (!black.enabled) Deck.Fade(page, false, .8f, Vector2.zero, new Vector2(.7f, 1)); Beam(page, s, null, 420); if (chrome) BeamEnd(page, null); if (sub != null) { var g = Steel.Glass(page, Kit.TL, new Vector2(40, -116), new Vector2(400, 62)); var t = Kit.Txt(g.transform, sub, 30, Kit.Paper, Kit.CC, Vector2.zero, new Vector2(400, 50), TextAnchor.MiddleCenter); float most = page.rect.width - 80; g.rectTransform.sizeDelta = new Vector2(Mathf.Min(most, t.preferredWidth + 60), 62); t.rectTransform.sizeDelta = new Vector2(Mathf.Min(most - 50, t.preferredWidth + 8), 50); t.resizeTextForBestFit = true; t.resizeTextMinSize = 18; t.resizeTextMaxSize = 30; }
         }
         void ChromeBadge() { var b = Steel.Glass(page, Kit.TR, new Vector2(-60, -50), new Vector2(290, 64)); Kit.Txt(b.transform, "CHROME  <color=#FFAE39>" + GameManager.Chrome + "</color>", 32, Kit.Paper, Kit.CC, Vector2.zero, new Vector2(230, 50), TextAnchor.MiddleCenter, true); }
 
@@ -79,12 +90,12 @@ namespace SlagBowl
 
         public void MatchResults(bool win)
         {
-            New(G.ShowMenu, .78f); string N(int n) { return n + (n % 100 / 10 == 1 ? "TH" : n % 10 == 1 ? "ST" : n % 10 == 2 ? "ND" : n % 10 == 3 ? "RD" : "TH"); } Header(win ? (G.matchTeams ? "YOUR TEAM WINS" : "LAST ONE ROLLING") : "WRECKED", Arena.Names[G.arena.id] + "   ·   " + (win ? "" : "You placed " + N(G.matchPlace).ToLower() + " of " + G.roster.Count + "   ·   ") + "+" + G.chromeEarned + " chrome", true);
+            New(G.ShowMenu, .78f); string N(int n) { return n + (n % 100 / 10 == 1 ? "TH" : n % 10 == 1 ? "ST" : n % 10 == 2 ? "ND" : n % 10 == 3 ? "RD" : "TH"); } bool pts = Net.On && !Net.I.Lone; Header(win ? (G.matchTeams ? "YOUR TEAM WINS" : pts ? "YOU WIN" : "LAST ONE ROLLING") : pts ? (G.matchTeams ? "THEIR TEAM WINS" : G.Champion.ToUpper() + " WINS") : "WRECKED", Arena.Names[G.arena.id] + "   ·   " + (win ? "" : "You placed " + N(G.matchPlace).ToLower() + " of " + G.roster.Count + "   ·   ") + "+" + G.chromeEarned + " chrome", true);
             string[] h = { "", "DRIVER", "CAR", "WRECKS", "DAMAGE" }; float[] x = { 120, 220, 620, 900, 1090 }; for (int c = 0; c < 5; c++) Kit.Txt(page, h[c], 26, Kit.Amber, Kit.TL, new Vector2(x[c], -240), new Vector2(380, 40));
             for (int i = 0; i < G.roster.Count; i++)
             {
                 var s = G.roster[i]; float y = -286 - i * 56; Kit.Img(page, null, s.you ? new Color(.976f, .675f, .075f, .28f) : new Color(1, 1, 1, i % 2 == 0 ? .06f : .02f), Kit.TL, new Vector2(104, y), new Vector2(1180, 54)); var tint = G.matchTeams ? (s.team == G.myTeam ? Kit.Green : Kit.Red) : Kit.Paper;
-                string[] t = { s.place == 1 && !win ? "-" : s.place.ToString(), s.name, s.car, s.kills.ToString(), Mathf.RoundToInt(s.damage).ToString() }; for (int c = 0; c < 5; c++) Kit.Txt(page, t[c], 32, c == 1 ? tint : Kit.Paper, Kit.TL, new Vector2(x[c], y), new Vector2(380, 54));
+                string[] t = { s.place == 1 && !win && !pts ? "-" : s.place.ToString(), s.name, s.car, s.kills.ToString(), Mathf.RoundToInt(s.damage).ToString() }; for (int c = 0; c < 5; c++) Kit.Txt(page, t[c], 32, c == 1 ? tint : Kit.Paper, Kit.TL, new Vector2(x[c], y), new Vector2(380, 54));
             }
             if (Net.On) { OnlineButtons(); return; } NewGuns(1310, -286); Focus(Steel.Btn(page, "REMATCH", Kit.TL, new Vector2(110, -790), new Vector2(360, 78), G.StartMatch, true)); Steel.Btn(page, "CHANGE SETUP", Kit.TL, new Vector2(486, -790), new Vector2(360, 78), () => { G.ShowMenu(); MatchSetup(); }); Steel.Btn(page, "MAIN MENU", Kit.TL, new Vector2(862, -790), new Vector2(360, 78), G.ShowMenu); if (Highlights.Count > 0) Steel.Btn(page, "WATCH HIGHLIGHTS", Kit.TL, new Vector2(1238, -790), new Vector2(420, 78), () => Highlights.Reel(() => MatchResults(win)));
         }
@@ -95,31 +106,6 @@ namespace SlagBowl
             Steel.Btn(page, "<", Kit.TL, new Vector2(390, y), new Vector2(70, h), () => { step(-1); Say(); }); Steel.Btn(page, ">", Kit.TL, new Vector2(880, y), new Vector2(70, h), () => { step(1); Say(); }); return b;
         }
         // ---- run screens
-        static readonly string[] Icon = { "fight", "elite", "event", "shop", "repair", "crate", "boss", "range" }; static readonly string[] TypeName = { "Fight", "Elite fight", "Unknown", "Scrapyard shop", "Repair bay", "Supply crate", "BOSS", "Target range: smash every target in time for a rare prize" };
-        static Color NodeTint(NodeType t) { return t == NodeType.Range ? new Color(.35f, 1, .92f) : t == NodeType.Fight ? Kit.Paper : t == NodeType.Elite ? new Color(1, .35f, .85f) : t == NodeType.Boss ? Kit.Red : t == NodeType.Event ? Kit.Blue : t == NodeType.Shop ? Kit.Amber : t == NodeType.Repair ? Kit.Green : new Color(1, .6f, .25f); }
-
-        public void Map()
-        {
-            New(null, .8f); var r = G.run; SteelHeader(page, "ACT " + (r.act + 1) + "   " + Arena.Names[r.act], (r.daily ? "Daily run   ·   " : "") + (Net.On ? Net.Hosting ? "You pick the road for everyone   ·   " : "The host picks the road   ·   " : "") + "Seed " + r.seed + (r.heat > 0 ? "   ·   Heat " + r.heat : "") + (r.bet ? "   ·   <color=#FF6630>Bet placed: next fight pays double</color>" : ""), 720); Follow(Map); RunStrip();
-            Vector2 At(int row, int col) { return new Vector2(-690 + row * 225, (2 - col) * 118 - 8); } MapNode[,] m = G.map; Button f = null;
-            for (int y = 0; y < RunState.Rows; y++) for (int c = 0; c < RunState.Cols; c++)
-                {
-                    var n = m[y, c]; if (n == null) continue; foreach (int k in n.next) { Vector2 a = At(y, c), b = At(y + 1, k), d = b - a; bool walked = y < r.path.Count - 1 && r.path[y] == c && r.path[y + 1] == k, open = y == r.row && c == r.col; var l = Kit.Img(page, null, walked ? Kit.Amber : open ? Kit.Paper : new Color(1, 1, 1, .16f), Kit.CC, (a + b) / 2, new Vector2(d.magnitude - 96, walked || open ? 7 : 4)); l.rectTransform.localRotation = Quaternion.Euler(0, 0, Mathf.Atan2(d.y, d.x) * Mathf.Rad2Deg); }
-                }
-            Text tip = Kit.Txt(page, "", 32, Kit.Paper, Kit.BC, new Vector2(0, 166), new Vector2(1500, 44), TextAnchor.MiddleCenter);
-            for (int y = 0; y < RunState.Rows; y++) for (int c = 0; c < RunState.Cols; c++)
-                {
-                    var n = m[y, c]; if (n == null) continue; bool can = G.CanEnter(n), past = y < r.path.Count && r.path[y] == c, boss = n.type == NodeType.Boss; float s = boss ? 132 : 88; var tint = NodeTint(n.type);
-                    if (can)
-                    {
-                        var b = Kit.Btn(page, "", Kit.CC, At(y, c), new Vector2(s, s), () => G.Enter(n)); var ic = Kit.Img(b.transform, "Tex/ui_node_" + Icon[(int)n.type], tint, Kit.CC, Vector2.zero, Vector2.one * s * .66f); b.name = "Node" + c; var h = b.GetComponent<HoverSelect>(); h.icon = ic; h.iconTint = tint; h.tip = tip; h.tipText = TypeName[(int)n.type]; b.gameObject.AddComponent<Pulse>(); if (f == null) f = b;
-                    }
-                    else { if (past) Kit.Img(page, "Tex/ui_disc", new Color(.976f, .675f, .075f, .25f), Kit.CC, At(y, c), Vector2.one * s * 1.1f); tint.a = past ? 1 : y <= r.row ? .13f : .42f; Kit.Img(page, "Tex/ui_node_" + Icon[(int)n.type], tint, Kit.CC, At(y, c), Vector2.one * s * .66f); }
-                }
-            Steel.Btn(page, Net.On ? "LEAVE" : "SAVE AND QUIT", Kit.TR, new Vector2(-60, -60), new Vector2(300, 64), G.ShowMenu, false, 28); Steel.Btn(page, "BUILDS", Kit.TR, new Vector2(-60, -142), new Vector2(300, 64), () => BuildsPage(Map), false, 28);
-            if (r.FlatCount > 0) { int tc = GameTuning.I.tirePrice; var tb = Steel.Btn(page, "FIT NEW TIRE: " + tc + " SCRAP", Kit.TR, new Vector2(-380, -60), new Vector2(400, 64), () => { r.scrap -= tc; r.flats &= r.flats - 1; r.Save(); AudioMan.UI("wrench"); Map(); }, false, 28); tb.interactable = r.scrap >= tc; } if (f) Focus(f);
-        }
-
         public void Reward(string title, string sub, float luck)
         {
             New(null, .5f); var body = Body(() => Reward(title, sub, luck)); var r = G.run; var offers = r.Offers(3, 100 + r.rerolls * 13, luck, r.Depth < 3 && r.WeaponCount < 2); if (r.fights == 1 && r.rerolls == 0 && r.Count("mirror") == 0 && offers.Count == 3) offers[2] = new Offer { up = Upgrade.Get("mirror") };
@@ -147,14 +133,15 @@ namespace SlagBowl
                 int k = i; var o = stock[i]; string me = "CARD" + i, no = r.scrap < o.price ? o.price + " SCRAP: " + (o.price - r.scrap) + " SHORT" : o.up == null && r.weapons[o.weapon] == 0 && r.WeaponCount >= RunState.MaxWeapons ? "NO FREE GUN MOUNT" : null;
                 var b = Card(row, me, o, HangAt(i, n, gap), () => { r.scrap -= o.price; r.Take(o); sold[k] = true; AudioMan.UI("pickup"); Break(me, false, () => ShopPage()); }, o.price + " SCRAP", false, no, sold[i]); if (b && b.interactable && f == null) f = b; if (b && fresh && !still && Application.isPlaying) b.GetComponent<Hang>().Drop(.05f + i * .14f);
             }
-            RunStrip(body, 372, !side); if (side) Caps(body, true); Beam(body, "SCRAPYARD SHOP", "Everything is for sale. Nothing is refundable.");
+            bool junk = r.curses.Count > 0; RunStrip(body, junk ? 550 : 372, !side); if (side) Caps(body, true); Beam(body, "SCRAPYARD SHOP", "Everything is for sale. Nothing is refundable."); if (junk) Steel.Key(body, "PULL A\nBAD PART", Kit.BR, new Vector2(-374, 6), 172, () => PullPage(() => ShopPage()), false, r.PullPrice + " SCRAP");
             int pc = 30 + r.act * 10; var p = Steel.Key(body, patched ? "REPAIRED" : r.FlatCount > 0 ? "REPAIR 35%\n+ TIRES" : "REPAIR\n35%", Kit.BR, new Vector2(-196, 6), 172, () => { r.scrap -= pc; r.Heal(.35f); r.flats = 0; patched = true; AudioMan.UI("health"); ShopPage(); }, false, patched ? null : pc + " SCRAP"); p.interactable = !patched && r.scrap >= pc && (r.hp < .99f || r.flats != 0); var go = Steel.Key(body, "DRIVE\nON", Kit.BR, new Vector2(-18, 6), 172, G.Leave, true); Focus(f ? f : go);
         }
 
         public void Repair()
         {
-            New(null, .8f); var r = G.run; SteelHeader(page, "REPAIR BAY", "The boss is next. You have time for one job."); RunStrip(); Follow(Repair); Focus(Steel.Btn(page, r.FlatCount > 0 ? "REPAIR 45% ARMOR AND ALL TIRES" : "REPAIR 45% ARMOR", Kit.TL, new Vector2(110, -270), new Vector2(760, 78), () => { r.Heal(.45f); r.flats = 0; AudioMan.UI("health"); G.Leave(); }, true, 34, TextAnchor.MiddleLeft)); float y = -366;
-            for (int i = 0; i < GameTuning.Guns; i++) { if (r.weapons[i] == 0 || r.weapons[i] >= 4) continue; int k = i; Steel.Btn(page, "TUNE " + GameTuning.I.weapons[i].name + ": LEVEL " + r.weapons[i] + " TO " + (r.weapons[i] + 1), Kit.TL, new Vector2(110, y), new Vector2(760, 78), () => { r.weapons[k]++; AudioMan.UI("pickup"); G.Leave(); }, false, 34, TextAnchor.MiddleLeft); y -= 96; }
+            New(null, .8f); var r = G.run; SteelHeader(page, "REPAIR BAY", "The boss is next. You have time for one job."); RunStrip(); Follow(Repair); Focus(Steel.Btn(page, r.FlatCount > 0 ? "REPAIR 45% ARMOR AND ALL TIRES" : "REPAIR 45% ARMOR", Kit.TL, new Vector2(110, -270), new Vector2(760, 78), () => { r.Heal(.45f); r.flats = 0; AudioMan.UI("health"); G.Leave(); }, true, 34, TextAnchor.MiddleLeft)); int jobs = r.curses.Count; foreach (int lv in r.weapons) if (lv > 0 && lv < 4) jobs++; float step = jobs > 5 ? 82 : 96, y = -366; /* seven jobs still fit above the dashboard */
+            for (int i = 0; i < GameTuning.Guns; i++) { if (r.weapons[i] == 0 || r.weapons[i] >= 4) continue; int k = i; Steel.Btn(page, "TUNE " + GameTuning.I.weapons[i].name + ": LEVEL " + r.weapons[i] + " TO " + (r.weapons[i] + 1), Kit.TL, new Vector2(110, y), new Vector2(760, step - 12), () => { r.weapons[k]++; AudioMan.UI("pickup"); G.Leave(); }, false, 34, TextAnchor.MiddleLeft); y -= step; }
+            foreach (var id in r.curses) { var p = BadPart.Get(id); if (p == null) continue; Steel.Btn(page, "PULL OFF THE " + p.name, Kit.TL, new Vector2(110, y), new Vector2(760, step - 12), () => { r.PullBad(p.id); AudioMan.UI("wrench"); G.Leave(); }, false, 34, TextAnchor.MiddleLeft); Kit.Txt(page, p.text, 30, Kit.Paper, Kit.TL, new Vector2(900, y), new Vector2(640, step - 12), TextAnchor.MiddleLeft); y -= step; }
         }
 
         public void Event(RoadEvent e)
@@ -180,12 +167,12 @@ namespace SlagBowl
         void Settings(Action b)
         {
             New(b, .72f); Header("SETTINGS"); string P(float v) { return Mathf.RoundToInt(v * 100) + "%"; } float S(float v, int s) { v = Mathf.Round(v * 10 + s) / 10; return v > 1.01f ? 0 : v < -.01f ? 1 : v; }
-            Button Row(float y, string l, Func<string> val, Action<int> step) { return Option(y, l, val, step, 62); } Focus(Row(-222, "Master volume", () => P(AudioMan.MasterVol), s => AudioMan.MasterVol = S(AudioMan.MasterVol, s))); Row(-290, "Music", () => P(AudioMan.MusicVol), s => AudioMan.MusicVol = S(AudioMan.MusicVol, s)); Row(-358, "Screen shake", () => P(ChaseCamera.ShakeScale), s => ChaseCamera.ShakeScale = S(ChaseCamera.ShakeScale, s)); Row(-426, "Display", () => Screen.fullScreen ? "FULLSCREEN" : "WINDOWED", s => Screen.fullScreen = !Screen.fullScreen); Row(-494, "V-sync", () => QualitySettings.vSyncCount > 0 ? "ON" : "OFF", s => QualitySettings.vSyncCount = QualitySettings.vSyncCount > 0 ? 0 : 1); Row(-562, "Aim speed", () => P(GameInput.AimSpeed), s => GameInput.AimSpeed = Mathf.Clamp(Mathf.Round(GameInput.AimSpeed * 10 + s) / 10, .2f, 3)); Row(-630, "Aim up and down", () => GameInput.InvertY ? "INVERTED" : "NORMAL", s => GameInput.InvertY = !GameInput.InvertY); Row(-698, "Roof gun view", () => GameInput.ToggleTurret ? "TOGGLE" : "HOLD", s => GameInput.ToggleTurret = !GameInput.ToggleTurret); Row(-766, "Slow motion", () => SlowMo.Enabled ? "ON" : "OFF", s => SlowMo.Enabled = !SlowMo.Enabled); Row(-834, "Vibration", () => Haptics.Enabled ? "ON" : "OFF", s => Haptics.Enabled = !Haptics.Enabled); Row(-902, "Graphics", () => Quality.Label, Quality.Step); Steel.Strip(page, "BACK", "BACK", null, Kit.TR, new Vector2(-28, -17), new Vector2(170, 56), b, 0, false, 32);
+            float up = Mathf.Clamp(984 - page.rect.height, 0, 90); /* a wide, low screen: all rows move up so the last one fits */ Button Row(float y, string l, Func<string> val, Action<int> step) { return Option(y + up, l, val, step, 62); } Focus(Row(-222, "Master volume", () => P(AudioMan.MasterVol), s => AudioMan.MasterVol = S(AudioMan.MasterVol, s))); Row(-290, "Music", () => P(AudioMan.MusicVol), s => AudioMan.MusicVol = S(AudioMan.MusicVol, s)); Row(-358, "Screen shake", () => P(ChaseCamera.ShakeScale), s => ChaseCamera.ShakeScale = S(ChaseCamera.ShakeScale, s)); Row(-426, "Display", () => Screen.fullScreen ? "FULLSCREEN" : "WINDOWED", s => Screen.fullScreen = !Screen.fullScreen); Row(-494, "V-sync", () => QualitySettings.vSyncCount > 0 ? "ON" : "OFF", s => QualitySettings.vSyncCount = QualitySettings.vSyncCount > 0 ? 0 : 1); Row(-562, "Aim speed", () => P(GameInput.AimSpeed), s => GameInput.AimSpeed = Mathf.Clamp(Mathf.Round(GameInput.AimSpeed * 10 + s) / 10, .2f, 3)); Row(-630, "Aim up and down", () => GameInput.InvertY ? "INVERTED" : "NORMAL", s => GameInput.InvertY = !GameInput.InvertY); Row(-698, "Roof gun view", () => GameInput.ToggleTurret ? "TOGGLE" : "HOLD", s => GameInput.ToggleTurret = !GameInput.ToggleTurret); Row(-766, "Slow motion", () => SlowMo.Enabled ? "ON" : "OFF", s => SlowMo.Enabled = !SlowMo.Enabled); Row(-834, "Vibration", () => Haptics.Enabled ? "ON" : "OFF", s => Haptics.Enabled = !Haptics.Enabled); Row(-902, "Graphics", () => Quality.Label, Quality.Step); Steel.Strip(page, "BACK", "BACK", null, Kit.TR, new Vector2(-28, -17), new Vector2(170, 56), b, 0, false, 32);
         }
 
         public void PauseScreen()
         {
-            New(null, .72f); SteelHeader(page, "PAUSED", G.enc ? G.enc.Title + "   ·   " + G.enc.Brief : ""); RunStrip(); Follow(PauseScreen); float y = -270; Button B(string s, Action a, bool p = false) { var b = Steel.Btn(page, s, Kit.TL, new Vector2(110, y), new Vector2(430, 74), a, p, 36, TextAnchor.MiddleLeft); y -= 86; return b; }
+            New(null, .72f); SteelHeader(page, "PAUSED", G.enc ? G.enc.Title + "   ·   " + G.enc.Brief : ""); RunStrip(); Follow(PauseScreen); BadList(700, -270); float y = -270; Button B(string s, Action a, bool p = false) { var b = Steel.Btn(page, s, Kit.TL, new Vector2(110, y), new Vector2(430, 74), a, p, 36, TextAnchor.MiddleLeft); y -= 86; return b; }
             var f = B("RESUME", Resume, true); if (!G.match) B("BUILDS", () => BuildsPage(PauseScreen)); B("CONTROLS", () => Controls(PauseScreen)); B("SETTINGS", () => Settings(PauseScreen)); B("QUIT TO MENU", G.ShowMenu); if (G.match || Net.On) { Focus(f); return; } B("ABANDON RUN", () => { Hide(); G.Abandon(); }); Focus(f); Kit.Txt(page, "Quitting to the menu keeps your run. You restart this fight when you continue.", 28, Kit.Dim, Kit.TL, new Vector2(570, -614), new Vector2(900, 74));
         }
         public void Resume() { Hide(); G.Pause(false); }

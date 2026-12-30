@@ -1,0 +1,2 @@
+# usage: Tools/Cars/heli.sh [output folder] [look]     makes Resources/Heli from the store pack's models
+cd "$(dirname "$0")"; "/c/Program Files (x86)/Steam/steamapps/common/Blender/blender.exe" -b -t 6 --factory-startup --python heli.py -- "../../Assets/Low Poly Helicopters Pack Free/Models" "${1:-../../Assets/SlagBowl/Resources/Heli}" "${@:2}" 2>&1 | grep -E "MADE|Error|Traceback|File .*(heli|kit)"

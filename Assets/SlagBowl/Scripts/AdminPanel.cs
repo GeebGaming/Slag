@@ -187,7 +187,7 @@ namespace SlagBowl
             var rigs = LightRig.All[mapPick]; var names = new List<string> { "Random" }; names.AddRange(rigs.Select(r => r.name));
             GUILayout.BeginHorizontal(); GUILayout.Label("Time of day", label, GUILayout.Width(90)); rigPick = GUILayout.SelectionGrid(rigPick + 1, names.ToArray(), 3, btn) - 1; GUILayout.EndHorizontal();
             GUILayout.BeginHorizontal(); GUILayout.Label("Seed", label, GUILayout.Width(90)); seedText = GUILayout.TextField(seedText, field, GUILayout.Width(140)); GUILayout.Label("(blank = random)", small); GUILayout.EndHorizontal();
-            GUILayout.BeginHorizontal(); if (B("Fight here")) Arena_(NodeType.Fight); if (B("Elite fight")) Arena_(NodeType.Elite); if (B("Boss fight")) Arena_(NodeType.Boss); if (B("Target Range")) Arena_(NodeType.Range); GUILayout.EndHorizontal();
+            GUILayout.BeginHorizontal(); if (B("Fight here")) Arena_(NodeType.Fight); if (B("Elite fight")) Arena_(NodeType.Elite); if (B("Boss fight")) Arena_(NodeType.Boss); if (B("Target Range")) Arena_(NodeType.Range); if (B("Convoy")) Arena_(NodeType.Convoy); GUILayout.EndHorizontal();
             if (G && G.arena) { GUILayout.Label("Now: " + G.arena.name + "   lights: " + (G.arena.rig != null ? G.arena.rig.name : "?") + "   decks: " + G.arena.decks.Count, small); if (B("Regenerate (same settings, new seed)")) { seedText = ""; Arena_(G.node != null ? G.node.type : NodeType.Fight); } }
         }
         void Arena_(NodeType type)
@@ -203,7 +203,7 @@ namespace SlagBowl
             if (G.run == null || G.match) { G.NewRun(Random.Range(1, 99999999), false); }
             if (act >= 0) G.run.act = Mathf.Clamp(act, 0, 2); int r = row >= 0 ? row : Mathf.Clamp(G.run.row + 1, 0, RunState.Rows - 1); G.run.row = r - 1; G.run.finale = false;
             if (G.map == null) G.map = G.run.Map(); Time.timeScale = 1; savedScale = 1; open = false; Cheats.PanelOpen = false;
-            if (type == NodeType.Event || type == NodeType.Shop || type == NodeType.Repair || type == NodeType.Crate) Leave(); // menu stops: clear the fight away first
+            if (type == NodeType.Event || type == NodeType.Shop || type == NodeType.Repair || type == NodeType.Crate || type == NodeType.Market) Leave(); // menu stops: clear the fight away first
             G.Enter(new MapNode { row = r, col = 2, type = type });
         }
 

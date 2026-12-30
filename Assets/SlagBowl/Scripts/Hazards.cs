@@ -5,8 +5,8 @@ namespace SlagBowl
 {
     public static class Hazards
     {
-        public const string Ball = "Wrecking ball", Gas = "Fire vent";
-        public static bool Is(string src) { return src == Ball || src == Gas; }
+        public const string Ball = "Wrecking ball", Gas = "Fire vent", Shell = "Artillery shell";
+        public static bool Is(string src) { return src == Ball || src == Gas || src == Shell; }
         /// <summary>Direction out of danger for an AI driver, or zero when the ground ahead is safe.</summary>
         public static Vector3 Avoid(Vector3 p, Vector3 vel)
         {
@@ -79,11 +79,11 @@ namespace SlagBowl
             if (dt <= 0) return; var G = GameManager.I; var T = GameTuning.I; t += dt; if (!creak) creak = AudioMan.Loop(ball.gameObject, "crane", 90); bool fight = G && G.Fighting; float up = H - 14;
             switch (state)
             {
-                case S.Rest: if (Net.Follows) { NetRest(dt); break; } yaw += Mathf.Sin(Time.time * .21f) * 5 * dt; length = Mathf.MoveTowards(length, up, 8 * dt); side = Mathf.MoveTowards(side, 0, 8 * dt); if (!fight) break; wait -= dt; if (wait <= 0) { prey = Choose(); if (prey) Go(S.Hunt); else wait = 1.5f; } break;
+                case S.Rest: if (Net.Follows) { NetRest(dt); break; } yaw += Mathf.Sin(Time.time * .21f) * 5 * dt; length = Mathf.MoveTowards(length, up, 8 * dt); side = Mathf.MoveTowards(side, 0, 8 * dt); if (!fight) break; if (order.HasValue) { Go(S.Hunt); break; } if (Net.CraneTaken) break; wait -= dt; if (wait <= 0) { prey = Choose(); if (prey) Go(S.Hunt); else wait = 1.5f; } break;
                 case S.Hunt:
-                    if (!fight || !prey || !prey.Alive || t > 5) { wait = 1; Go(S.Rest); break; } var aim = prey.transform.position + Vector3.ClampMagnitude(prey.car.Body.linearVelocity * 1.7f, 34); bool on = Aim(aim, dt); length = Mathf.MoveTowards(length, H - 11, 8 * dt); if (!on || t < .6f) break;
-                    var under = Pivot; if (!Physics.Raycast(new Vector3(under.x, H - 2, under.z), Vector3.down, out var g, H + 10, Layers.World, QueryTriggerInteraction.Ignore) || !FindLane(g.point, prey.car.Body.linearVelocity, out var lane)) { if (t > 2.2f) { wait = 1; Go(S.Rest); } break; }
-                    Spot = g.point; floor = g.point.y; Lane = lane; side = 0; Go(S.Warn); Mark(); Net.BallWarn(Spot, Lane, floor); AudioMan.Play("horn", Spot, 1, 1, 150); if (G.player && (G.player.transform.position - Spot).magnitude < 34) HUD.Toast("WRECKING BALL", Kit.Red); break;
+                    if (!fight || !order.HasValue && (!prey || !prey.Alive) || t > 6) { wait = 1; order = null; Go(S.Rest); break; } var along = order.HasValue ? orderAlong : prey.car.Body.linearVelocity; var aim = order ?? prey.transform.position + Vector3.ClampMagnitude(prey.car.Body.linearVelocity * 1.7f, 34); bool on = Aim(aim, dt); length = Mathf.MoveTowards(length, H - 11, 8 * dt); if (!on || t < .6f) break;
+                    var under = Pivot; if (!Physics.Raycast(new Vector3(under.x, H - 2, under.z), Vector3.down, out var g, H + 10, Layers.World, QueryTriggerInteraction.Ignore) || !FindLane(g.point, along, out var lane)) { if (t > (order.HasValue ? 4 : 2.2f)) { wait = 1; order = null; Go(S.Rest); } break; }
+                    Spot = g.point; floor = g.point.y; Lane = lane; side = 0; order = null; Go(S.Warn); Mark(); Net.BallWarn(Spot, Lane, floor); AudioMan.Play("horn", Spot, 1, 1, 150); if (G.player && (G.player.transform.position - Spot).magnitude < 34) HUD.Toast("WRECKING BALL", Kit.Red); break;
                 case S.Warn:
                     float k = Mathf.SmoothStep(0, 1, t / T.ballWarning); side = -Half * k; length = Mathf.Lerp(H - 11, H - floor - R - .35f, k); mark.SetActive(Mathf.Repeat(t, .24f) < .17f); if (t >= T.ballWarning) { mark.SetActive(true); pass = 0; whoosh = false; struck.Clear(); Go(S.Swing); } break;
                 case S.Swing:
@@ -113,7 +113,7 @@ namespace SlagBowl
     }
 
     /// <summary>A gas vent in the floor. It hisses and glows, then erupts.</summary>
-    public class Vent : MonoBehaviour
+    public partial class Vent : MonoBehaviour
     {
         public static readonly List<Vent> All = new List<Vent>(); float t, wait, tick; int state, turns; GameObject glow; Light lamp; public bool Hot { get { return state > 0; } } const float Reach = 3.4f;
         public static Vent Create(Transform arena, Vector3 p)

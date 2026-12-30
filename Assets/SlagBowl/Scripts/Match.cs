@@ -9,7 +9,7 @@ namespace SlagBowl
     /// <summary>How a rival likes to fight. Brought over from Deadlock.</summary>
     public enum Style { Rammer, Sniper, Survivor, Balanced }
 
-    public class Standing { public string name, car; public int kills, place, team; public float damage; public bool you; public Vehicle v; }
+    public class Standing { public string name, car; public int kills, place, team; public float damage; public bool you, human, gone; public Vehicle v; /* online: the car number, whose it is, lives lost, and what to build it from */ public int id = -1, owner = -1, deaths; public CarSpec spec; }
 
     /// <summary>Deathmatch: one arena, every car for itself or two teams, last one rolling wins.</summary>
     public partial class GameManager
@@ -68,6 +68,7 @@ namespace SlagBowl
         /// <summary>Kill feed, standings and streaks for a deathmatch.</summary>
         void MatchDeath(Vehicle v, Vehicle by, string src)
         {
+            if (Net.Fight) { ScoreDeath(v, by); return; }
             foreach (var s in roster) if (s.v == v) { s.place = CarsAlive + 1; s.kills = v.kills; s.damage = v.damageDealt; }
             if (by != null && by.isPlayer)
             {
@@ -77,9 +78,9 @@ namespace SlagBowl
 
         void FinishMatch(bool win)
         {
-            phase = Phase.Over; foreach (var s in roster) if (s.v && s.v.Alive) { s.kills = s.v.kills; s.damage = s.v.damageDealt; s.place = 1; }
+            phase = Phase.Over; foreach (var s in roster) if (s.v && s.v.Alive) { if (!Net.On) s.kills = s.v.kills; s.damage = s.v.damageDealt; s.place = 1; }
             int alive = 0; foreach (var s in roster) if (s.place == 1) alive++; matchPlace = 1; foreach (var s in roster) if (s.you) matchPlace = win ? 1 : s.place;
-            roster.Sort((a, b) => a.place != b.place ? a.place.CompareTo(b.place) : b.damage.CompareTo(a.damage)); chromeEarned = Mathf.RoundToInt((run.kills * 4 + (win ? 25 : 0)) * (1 + .25f * matchSkill)); Chrome += chromeEarned; Career.Add("chrome", chromeEarned); if (win) Career.Add("dm"); PlayerPrefs.Save(); HUD.Show(false); if (Net.On) Menu.I.MatchResults(win); else Highlights.Reel(() => Menu.I.MatchResults(win));
+            roster.Sort((a, b) => a.place != b.place ? a.place.CompareTo(b.place) : b.damage.CompareTo(a.damage)); if (Net.On) { Rank(winner); foreach (var s in roster) if (s.you) matchPlace = win ? 1 : s.place; } chromeEarned = Mathf.RoundToInt((run.kills * 4 + (win ? 25 : 0)) * (1 + .25f * matchSkill)); Chrome += chromeEarned; Career.Add("chrome", chromeEarned); if (win) Career.Add("dm"); PlayerPrefs.Save(); HUD.Show(false); if (Net.On) Menu.I.MatchResults(win); else Highlights.Reel(() => Menu.I.MatchResults(win));
         }
     }
 

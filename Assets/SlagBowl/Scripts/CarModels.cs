@@ -42,7 +42,7 @@ namespace SlagBowl
 
         static CarFile CarParts(string name)
         {
-            if (!Modelled && !name.StartsWith("S:")) return null; if (files.TryGetValue(name, out var f)) return f; var a = Resources.Load<TextAsset>(name.StartsWith("S:") ? "Scenery/" + name.Substring(2) : "Cars/" + name.ToLower()); if (!a) return files[name] = null; f = new CarFile();
+            if (!Modelled && !name.StartsWith("S:")) return null; if (files.TryGetValue(name, out var f)) return f; var a = Resources.Load<TextAsset>(name.StartsWith("S:") ? "Scenery/" + name.Substring(2) : name.StartsWith("H:") ? "Heli/" + name.Substring(2) : "Cars/" + name.ToLower()); if (!a) return files[name] = null; f = new CarFile();
             using (var r = new BinaryReader(new MemoryStream(a.bytes)))
             {
                 r.ReadBytes(4); f.names = new string[r.ReadInt32()]; for (int i = 0; i < f.names.Length; i++) f.names[i] = Str(r);
@@ -66,12 +66,14 @@ namespace SlagBowl
             string key = car + part + hull + light; if (shapes.TryGetValue(key, out var m) && m) return m; var f = CarParts(car); if (f == null || !f.parts[light ? 1 : 0].TryGetValue(part, out var s)) return null;
             int n = s.v.Length; var uv = new Vector2[n]; var col = new Color32[n]; var where = new List<Vector4>(n); var at = new Vector2[f.names.Length]; var wear = new float[f.names.Length];
             for (int i = 0; i < at.Length; i++) { int k = System.Array.FindIndex(Finishes, x => x.name == f.names[i]); wear[i] = f.names[i] == "plain" ? 0 : k < 0 ? 1 : Finishes[k].wear; at[i] = k < 0 ? new Vector2((Col(hull) + .5f) / 16, .5f) : new Vector2((k % 16 + .5f) / 16, k < 16 ? 1 / 6f : 5 / 6f); }
-            for (int i = 0; i < n; i++) { int k = s.look[i * 4] & 127; uv[i] = at[k]; col[i] = new Color32(s.look[i * 4 + 1], (byte)(255 - s.look[i * 4 + 2]), (byte)(255 - 255 * wear[k]), s.look[i * 4 + 3]); var q = s.v[i] + (part == "Rim" ? Vector3.zero : s.at); where.Add(new Vector4(q.x, q.y, q.z, s.look[i * 4] > 127 ? 8 : 7)); }
+            for (int i = 0; i < n; i++) { int k = s.look[i * 4] & 127; uv[i] = at[k]; col[i] = new Color32(s.look[i * 4 + 1], (byte)(255 - s.look[i * 4 + 2]), (byte)(255 - 255 * wear[k]), s.look[i * 4 + 3]); var q = s.v[i] + (part == "Rim" ? Vector3.zero : s.at); if (car.StartsWith("H:")) q.y += 1.45f; /* measured from its middle, not from the road */ where.Add(new Vector4(q.x, q.y, q.z, s.look[i * 4] > 127 ? 8 : 7)); }
             m = new Mesh { name = car + " " + part + (light ? " light" : "") }; if (n > 65000) m.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32; m.vertices = s.v; m.normals = s.n; m.uv = uv; m.colors32 = col; if (!car.StartsWith("S:")) m.SetUVs(1, where); m.triangles = s.t; m.RecalculateBounds(); shapes[key] = m; return m;
         }
 
         /// <summary>A prop or arena piece (Scene3D.cs). It has no second uv, so rust follows the place in the arena and two containers side by side never match.</summary>
         public static Mesh SceneMesh(string name, bool light) { Load(); return CarMesh("S:" + name, "Body", "e73329", light); }
+        /// <summary>One part of a helicopter (Tools/Cars/heli.sh) and where it sits. Null when the model is not there: the files come from a store pack and are kept out of the public repo.</summary>
+        public static Mesh HeliMesh(string name, string part, bool light, out Vector3 at) { Load(); at = Vector3.zero; var f = CarParts("H:" + name); if (f == null || !f.parts[light ? 1 : 0].TryGetValue(part, out var s)) return null; at = s.at; return CarMesh("H:" + name, part, "e73329", light); }
         /// <summary>The engine under a torn-off hood. Null when this car has the old look, or already wears its engine outside.</summary>
         public static Mesh Engine(string body, out bool none) { none = body.StartsWith("VIPER") || body.StartsWith("FURNACE"); return none ? null : CarMesh("ENGINE", "Body", "e73329", body.Contains("light")); }
         /// <summary>Room above the front, middle and rear tires, measured with TireFit.Rooms (a little more on the low cars, where only the hidden inner wall is touched). Measure again after changing a body.</summary>

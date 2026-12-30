@@ -399,7 +399,7 @@ namespace SlagBowl
             Vector3 pos = smoothPos + Vector3.up * ((3.9f + 1.6f * wide) * size + .2f) - d * (Mathf.Lerp(8.2f, 9.4f, speed01) * (1 + .35f * wide) * size);
             Vector3 from = smoothPos + Vector3.up * 2.2f, to = pos - from;
             if (Physics.SphereCast(from, .45f, to.normalized, out var h, to.magnitude, Layers.World, QueryTriggerInteraction.Ignore)) pos = from + to.normalized * Mathf.Max(1.5f, h.distance);
-            var rot = Quaternion.LookRotation(focus - pos); seat = Mathf.MoveTowards(seat, target.manned && target.HasTurret ? 1 : 0, Time.unscaledDeltaTime / Mathf.Max(.01f, GameTuning.I.adsBlendTime)); /* eased both ways, and it can turn back mid-way */
+            var rot = Quaternion.LookRotation(focus - pos); seat = Mathf.MoveTowards(seat, target.InSeat && target.HasTurret ? 1 : 0, Time.unscaledDeltaTime / Mathf.Max(.01f, GameTuning.I.adsBlendTime)); /* eased both ways, and it can turn back mid-way */
             if (seat > 0 && target.HasTurret) { float e = Mathf.SmoothStep(0, 1, seat); pos = Vector3.Lerp(pos, target.Eye, e); rot = Quaternion.Slerp(rot, target.AimRotation * Quaternion.Euler(-target.kick, 0, 0), e); }
             heading = rot * Vector3.forward; var sm = SlowMo.Amount; if (sm > 0 && SlowMo.I.focus && seat < .5f && !SlowMo.I.dodge)
             {   // lean toward the car that earned it, without taking the road out of view
@@ -421,7 +421,7 @@ namespace SlagBowl
             shake = Mathf.MoveTowards(shake, 0, dt * 2.4f);
             float s = shake * shake * ShakeScale * (1 - seat * .55f) * (1 - mix * .8f); float t = Time.time * 27;
             transform.rotation *= Quaternion.Euler((Mathf.PerlinNoise(t, 1) - .5f) * 7 * s, (Mathf.PerlinNoise(t, 5) - .5f) * 7 * s, (Mathf.PerlinNoise(t, 9) - .5f) * 8 * s);
-            fov = Mathf.Lerp(fov, Mathf.Lerp(62, 72, speed01) + (target.car.Boosting ? 9 : 0), 1 - Mathf.Exp(-dt * 4)); aimFov = Mathf.Lerp(aimFov, 60 - Zoom() + (target.car.Boosting ? 3 : 0), 1 - Mathf.Exp(-dt * 9)); float view = Mathf.Lerp(fov, aimFov, Seat); cam.fieldOfView = Mathf.Lerp(view - SlowMo.Amount * (SlowMo.I && SlowMo.I.dodge ? 0 : 9), 50, mix);
+            fov = Mathf.Lerp(fov, Mathf.Lerp(62, 72, speed01) + (target.car.Boosting ? 9 : 0), 1 - Mathf.Exp(-dt * 4)); aimFov = Mathf.Lerp(aimFov, CrewGuns.Fov(target, 60 - Zoom()) + (target.car.Boosting ? 3 : 0), 1 - Mathf.Exp(-dt * 9)); float view = Mathf.Lerp(fov, aimFov, Seat); cam.fieldOfView = Mathf.Lerp(view - SlowMo.Amount * (SlowMo.I && SlowMo.I.dodge ? 0 : 9), 50, mix);
         }
     }
 }

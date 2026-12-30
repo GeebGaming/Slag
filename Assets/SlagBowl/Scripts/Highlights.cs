@@ -35,7 +35,7 @@ namespace SlagBowl
         /// <summary>One effect call, played again through the same FX call.</summary>
         struct Puff { public float t, x, y, z, w; public Fk k; public bool b; public int n; public Vector3 a, v; public Color c; public Vector3[] pts; }
         class Tracked { public Transform root; public int id; public MeshRenderer[] rends; public LineRenderer[] lines; }
-        class CarInfo { public VehicleDef def; public Color color; public int kit; public bool me; }
+        class CarInfo { public VehicleDef def; public Color color; public int kit, heli, look; public bool me; }
         struct Blast { public float t, r; public Vector3 p; public string sfx; }
         struct ArenaKey { public bool gen; public int id, seed; public bool Same(ArenaKey o) { return gen == o.gen && id == o.id && (!gen || seed == o.seed); } }
         class Clip { public string label, sub; public float score, t0, moment; public int order; public ArenaKey arena; public List<Frame> frames = new List<Frame>(); public List<Blast> booms = new List<Blast>(); public Dictionary<int, CarInfo> cars = new Dictionary<int, CarInfo>(); public int focus; public List<Puff> puffs = new List<Puff>(); public Dictionary<int, Look> looks = new Dictionary<int, Look>(); }
@@ -97,7 +97,7 @@ namespace SlagBowl
         }
         int Id(Vehicle v)
         {
-            if (ids.TryGetValue(v, out int id)) return id; id = ids.Count; ids[v] = id; infos[id] = new CarInfo { def = v.def, color = v.color, kit = v.kit, me = v.isPlayer }; return id;
+            if (ids.TryGetValue(v, out int id)) return id; id = ids.Count; ids[v] = id; var h = v.GetComponent<Heli>(); infos[id] = new CarInfo { def = v.def, color = v.color, kit = v.kit, me = v.isPlayer, heli = h ? h.Kind : 0, look = h ? h.Pick : -1 }; return id;
         }
 
         void Update()
@@ -204,7 +204,7 @@ namespace SlagBowl
         static void Kill(Object o) { if (!o) return; if (Application.isPlaying) Destroy(o); else DestroyImmediate(o); }
 
         /// <summary>A rebuilt car: the model, the gun it carried, its loose panels, and paint that wears as it did.</summary>
-        class Ride { public GameObject go; public VehicleRig rig; public CarInfo info; public Material paint; public WeaponRig gun; public Exhaust exhaust; public int gunId = -1, plates, panels = -1; public float wear = -1; public bool wrecked; public MaterialPropertyBlock look; public readonly List<MeshRenderer> skin = new List<MeshRenderer>(); public readonly Dictionary<int, (Transform t, GameObject under)> cut = new Dictionary<int, (Transform, GameObject)>(); }
+        class Ride { public GameObject go; public VehicleRig rig; public CarInfo info; public Material paint; public WeaponRig gun; public Exhaust exhaust; public int gunId = -1, plates, panels = -1; public float wear = -1; public bool wrecked; public Heli fly; public MaterialPropertyBlock look; public readonly List<MeshRenderer> skin = new List<MeshRenderer>(); public readonly Dictionary<int, (Transform t, GameObject under)> cut = new Dictionary<int, (Transform, GameObject)>(); }
         /// <summary>A rebuilt shell, rocket, blade, flail, drone, harpoon or bit of debris.</summary>
         class Piece { public GameObject go; public Transform[] parts; public LineRenderer[] lines; public TrailRenderer trail; public BeamGlow glow; public bool seen, fresh = true; }
         /// <summary>Everything rebuilt for one clip, and how far through it the replay is.</summary>
@@ -227,7 +227,7 @@ namespace SlagBowl
                 int id = kv.Key; var r = kv.Value; Snap? sa = null, sb = null; foreach (var x in A.cars) if (x.id == id) { sa = x; break; } foreach (var x in B.cars) if (x.id == id) { sb = x; break; }
                 if (sa == null) { r.go.SetActive(false); continue; } r.go.SetActive(true); var a1 = sa.Value; var b1 = sb ?? a1; var old = r.go.transform.position;
                 r.go.transform.SetPositionAndRotation(Vector3.Lerp(a1.p, b1.p, k), Quaternion.Slerp(a1.r, b1.r, k)); Spin(r.rig, Vector3.Dot(r.go.transform.position - old, r.go.transform.forward));
-                Dress(r, a1, b1, k); if (!a1.alive && !r.wrecked) { r.wrecked = true; Wreck(r.rig, r.info); }
+                Dress(r, a1, b1, k); if (!a1.alive && !r.wrecked) { r.wrecked = true; Wreck(r.rig, r.info); if (r.fly) r.fly.Shot(); }
                 if (r.info.me) { s.me = r.go.transform.position; s.hasMe = true; } if (id == c.focus) { s.focus = r.go.transform.position; s.hasFocus = true; }
             }
             foreach (var p in s.pieces.Values) p.seen = false;
@@ -248,7 +248,8 @@ namespace SlagBowl
             {
                 var paint = PackModel.Mat(c.def.hullHex, c.color); var rig = PackModel.BuildVehicle(c.def, go.transform, paint, c.kit, !c.me); var r = new Ride { go = go, rig = rig, info = c, paint = paint, look = new MaterialPropertyBlock() };
                 Vehicle.CutBody(rig, paint, (i, t, under) => r.cut[i] = (t, under)); if (c.me && c.def.name != Coop.VanDef.name) Loot.Dress(rig);
-                foreach (var b in go.GetComponentsInChildren<Behaviour>()) if (!(b is Light)) b.enabled = false; foreach (var col in go.GetComponentsInChildren<Collider>()) Kill(col);
+                Heli fly = null; if (c.heli > 0) { foreach (var m in go.GetComponentsInChildren<Renderer>(true)) m.enabled = false; foreach (var l in go.GetComponentsInChildren<Light>(true)) l.enabled = false; fly = r.fly = Heli.Stand(go, c.heli, c.look, rig.bounds.center.y); } // a helicopter hides the car it is built on
+                foreach (var b in go.GetComponentsInChildren<Behaviour>()) if (!(b is Light) && b != fly) b.enabled = false; foreach (var col in go.GetComponentsInChildren<Collider>()) Kill(col);
                 foreach (var m in go.GetComponentsInChildren<MeshRenderer>(true)) if (m.sharedMaterial && m.sharedMaterial.HasProperty(WearId)) r.skin.Add(m);
                 return r;
             }
@@ -258,7 +259,7 @@ namespace SlagBowl
         static void Dress(Ride r, Snap a, Snap b, float k)
         {
             if (r.wrecked) return; var rig = r.rig; if (r.exhaust == null) r.exhaust = new Exhaust(rig, false); if (a.alive) r.exhaust.Set(a.boost, Time.deltaTime); else r.exhaust.Off();
-            if (a.w != r.gunId) { if (r.gun != null && r.gun.root) Kill(r.gun.root.gameObject); r.gun = null; r.gunId = a.w; if (a.w >= 0) r.gun = Gun(r, a.w); }
+            if (a.w != r.gunId && !r.fly) { if (r.gun != null && r.gun.root) Kill(r.gun.root.gameObject); r.gun = null; r.gunId = a.w; if (a.w >= 0) r.gun = Gun(r, a.w); }
             if (r.gun != null && r.gun.root && rig.mounts == null) r.gun.root.rotation = r.go.transform.rotation * Quaternion.Slerp(a.aim, b.aim, k);
             if (a.plates != r.plates) { r.plates = a.plates; for (int i = 0; i < 5; i++) { int j = i % 2 == 0 ? i / 2 : 2 + i / 2; Transform t = i < 4 ? (j < rig.plates.Count ? rig.plates[j] : null) : rig.ram; if (t) t.gameObject.SetActive(i >= a.plates); } }
             if (a.panels != r.panels) { r.panels = a.panels; foreach (var kv in r.cut) { bool gone = (a.panels & (1 << kv.Key)) != 0; kv.Value.t.gameObject.SetActive(!gone); kv.Value.under.SetActive(gone); } }

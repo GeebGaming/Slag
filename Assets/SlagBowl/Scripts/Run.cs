@@ -17,6 +17,8 @@ namespace SlagBowl
         public int mgSides, mgFan, mgPierce, mgBounce, mgBoom; public float mgSpin, mgHeat = 1;
         /// <summary>Cards that tie builds together (Builds.cs), and how many cards of each build are fitted.</summary>
         public float heatDmg, deadWeight, slingshot, diveBomb, chem, lastRound, critHeal; public int[] kin = new int[BuildSet.Kinds];
+        /// <summary>What bad parts do (BadParts.cs): steering pull, grip kept, armor lost per second, a gang that hears you coming, and artillery that finds you.</summary>
+        public float bent, grip = 1, bleed; public bool loud, tracked;
         /// <summary>A Targeting or X-ray Scope: the roof gun gets the targeting screen and lock-on.</summary>
         public bool Scoped { get { return scope > 0 || xray > 0; } }
     }
@@ -90,32 +92,37 @@ namespace SlagBowl
         public static Color Tint(Rarity r) { return District.Rgb(r == Rarity.Common ? 0xABC3D6 : r == Rarity.Rare ? 0x50B5FF : 0xFFAE39); }
     }
 
-    public enum NodeType { Fight, Elite, Event, Shop, Repair, Crate, Boss, Range }
-    public class MapNode { public int row, col; public NodeType type; public List<int> next = new List<int>(); }
+    public enum NodeType { Fight, Elite, Event, Shop, Repair, Crate, Boss, Range, Market, Convoy }
+    public class MapNode { public int row, col; public NodeType type; /* an unknown stop that turned out to be a trap */ public bool ambush; public List<int> next = new List<int>(); }
 
     /// <summary>A reward card: either an upgrade, or a weapon to add or level up.</summary>
     public class Offer
     {
-        public Upgrade up; public int weapon = -1; public int price;
+        public Upgrade up; public int weapon = -1; public int price; /* bolted to it, at the black market */ public BadPart bad;
         public Rarity Rarity { get { return up != null ? up.rarity : Rarity.Rare; } }
         public string Name { get { return up != null ? up.name : GameTuning.I.weapons[weapon].name; } }
-        public string Text(RunState r) { if (up != null) return up.TextAt(r != null ? r.Count(up.id) : 0); int l = r.weapons[weapon]; return l == 0 ? "New weapon. " + GameTuning.I.weapons[weapon].blurb + "." : "Level " + l + " to " + (l + 1) + ": +35% damage" + (weapon == (int)WeaponId.Railgun ? (Vehicle.RailShots(l + 1) > Vehicle.RailShots(l) ? ", holds " + Vehicle.RailShots(l + 1) + " shots" : "") : l == 1 ? ", +1 charge" : "") + "."; }
+        public string Text(RunState r) { return bad == null ? Plain(r) : Plain(r).TrimEnd('.') + "\n<color=#FF6A4A>PLUS " + bad.name + ": " + bad.text + "</color>"; }
+        string Plain(RunState r) { if (up != null) return up.TextAt(r != null ? r.Count(up.id) : 0); int l = r.weapons[weapon]; return l == 0 ? "New weapon. " + GameTuning.I.weapons[weapon].blurb + "." : "Level " + l + " to " + (l + 1) + ": +35% damage" + (weapon == (int)WeaponId.Railgun ? (Vehicle.RailShots(l + 1) > Vehicle.RailShots(l) ? ", holds " + Vehicle.RailShots(l + 1) + " shots" : "") : l == 1 ? ", +1 charge" : "") + "."; }
         public string Tag(RunState r) { if (up == null) return r.weapons[weapon] == 0 ? "WEAPON" : "WEAPON UPGRADE"; int n = r.Count(up.id); return up.rarity.ToString().ToUpper() + (n > 0 ? "   ·   OWNED x" + n : ""); }
     }
 
     /// <summary>One run. Plain serialisable data, saved every time the map opens.</summary>
     [Serializable]
-    public class RunState
+    public partial class RunState
     {
-        public const int Acts = 3, Rows = 7, Cols = 5, MaxWeapons = 3;
+        public const int Acts = 3, Rows = 10, Cols = 5, MaxWeapons = 3;
+        /// <summary>How much harder an act gets from its first stop to its boss, in steps. The road was once 7 stops long; it has more stops now, but the same climb.</summary>
+        public const int Span = 7;
+        /// <summary>How long the road was when this run was saved. 0: before it was written down, so 7.</summary>
+        public int rows; public List<string> curses = new List<string>();
         public int coop, seed, car, paint, heat, act, row = -1, col = 2, scrap, kills, fights, rerolls; public float hp = 1, time; public bool daily, bet, vale, valeSeen, finale; public List<string> ups = new List<string>(); public int[] weapons = new int[GameTuning.Guns]; public List<int> path = new List<int>(); public List<int> seen = new List<int>();
 
         /// <summary>Which boss is next: one per act, then the mech once all three are wrecked (finale).</summary>
         public int Boss { get { return finale ? Acts : act; } }
-        public int Depth { get { return act * Rows + Mathf.Max(0, row); } }
-        public int Count(string id) { int n = 0; foreach (var u in ups) if (u == id) n++; return n; }
+        public int Depth { get { return act * Span + Mathf.RoundToInt(Mathf.Max(0, row) * (Span - 1f) / (Rows - 1)); } }
+        public int Count(string id) { int n = 0; foreach (var u in ups) if (u == id) n++; if (Net.Crew && GameManager.I && GameManager.I.run == this) n += Net.CrewHas(id); return n; }
         public int WeaponCount { get { int n = 0; foreach (int l in weapons) if (l > 0) n++; return n; } }
-        public Mods Build() { var m = new Mods(); foreach (var u in ups) Upgrade.Get(u).apply(m); foreach (var s in BuildSet.All) m.kin[(int)s.kin] = s.Count(this); if (coop == 0 && GameTuning.I.vehicles[car].perk == "rich") m.scrap += .3f; m.speed = Mathf.Max(.6f, m.speed); return m; }
+        public Mods Build() { var m = new Mods(); foreach (var u in ups) Upgrade.Get(u).apply(m); foreach (var c in curses) { var b = BadPart.Get(c); if (b != null) b.apply(m); } foreach (var s in BuildSet.All) m.kin[(int)s.kin] = s.Count(this); if (coop == 0 && GameTuning.I.vehicles[car].perk == "rich") m.scrap += .3f; m.speed = Mathf.Max(.6f, m.speed); return m; }
         public float MaxHealth { get { return (coop > 0 ? Coop.VanDef.armor : GameTuning.I.vehicles[car].armor) * GameTuning.I.armorScale * Build().armor; } }
         public System.Random Rng(int salt) { unchecked { int h = seed; h = h * 486187739 + act; h = h * 486187739 + row * 7 + col; h = h * 486187739 + salt + (finale ? 7777 : 0); h ^= h >> 13; h *= 1540483477; h ^= h >> 15; return new System.Random(h); } }
 
@@ -124,7 +131,7 @@ namespace SlagBowl
         public Offer Prize(float luck, int salt = 4343) { foreach (var o in Offers(6, salt, luck)) if (o.up != null) return o;
             // the roll found nothing at the rarity it wanted (late in a big run): any upgrade that still has room, best rarity first
             var left = new List<Upgrade>(); foreach (var u in Upgrade.Pool(daily)) if (Count(u.id) < u.max) left.Add(u); if (left.Count == 0) return null; var best = left[0].rarity; foreach (var u in left) if (u.rarity > best) best = u.rarity; left.RemoveAll(u => u.rarity != best); return new Offer { up = left[Rng(salt + 1).Next(left.Count)] }; }
-        public void Take(Offer o) { if (o.up != null) ups.Add(o.up.id); else weapons[o.weapon]++; }
+        public void Take(Offer o) { if (o.up != null) ups.Add(o.up.id); else weapons[o.weapon]++; AddBad(o.bad); }
         public void Heal(float f) { hp = Mathf.Clamp(hp + f, .05f, 1); for (float k = f; k > .05f; k -= .12f) panels &= panels - 1; }
         /// <summary>Damage carried between fights, one bit per tire or body panel.</summary>
         public int flats, panels; public int FlatCount { get { int n = 0; for (int m = flats; m != 0; m &= m - 1) n++; return n; } }
@@ -176,31 +183,42 @@ namespace SlagBowl
                 {
                     if (g[y, c] == null) continue; double x = r.NextDouble(); NodeType t;
                     if (y == 0) t = NodeType.Fight; else if (y == Rows - 2) t = c % 2 == 0 ? NodeType.Repair : NodeType.Shop;
-                    else t = x < .44 ? NodeType.Fight : x < .6 ? (y >= 2 && !Below(g, y, c, NodeType.Elite) ? NodeType.Elite : NodeType.Fight) : x < .82 ? NodeType.Event : x < .92 ? NodeType.Shop : NodeType.Crate; g[y, c].type = t;
+                    else t = x < .41 ? NodeType.Fight : x < .55 ? (y >= 2 && !Below(g, y, c, NodeType.Elite) ? NodeType.Elite : NodeType.Fight) : x < .77 ? NodeType.Event : x < .85 ? NodeType.Shop : x < .92 ? (y >= 2 && !Below(g, y, c, NodeType.Convoy) ? NodeType.Convoy : NodeType.Fight) : x < .96 ? (y >= 2 ? NodeType.Market : NodeType.Event) : NodeType.Crate; g[y, c].type = t;
                 }
             }
+            // every act has at least one convoy and one black market, swapped in for ordinary fights
+            var rs = Rng(4343); foreach (var want in new[] { NodeType.Convoy, NodeType.Market }) { var fights = new List<MapNode>(); bool has = false; for (int y = 1; y < Rows - 2; y++) for (int c = 0; c < Cols; c++) if (g[y, c] != null) { has |= g[y, c].type == want; if (y >= 2 && g[y, c].type == NodeType.Fight) fights.Add(g[y, c]); } if (!has && fights.Count > 0) fights[rs.Next(fights.Count)].type = want; }
             // at most one target range per act, swapped in for an ordinary fight in the middle rows
             var rr = Rng(4242); if (rr.NextDouble() < GameTuning.I.rangeChance) { var fights = new List<MapNode>(); for (int y = 1; y < Rows - 2; y++) for (int c = 0; c < Cols; c++) if (g[y, c] != null && g[y, c].type == NodeType.Fight) fights.Add(g[y, c]); if (fights.Count > 0) fights[rr.Next(fights.Count)].type = NodeType.Range; }
             return g;
         }
 
-        public void Save() { if (Net.On || coop > 0 || Coop.Starting) return; PlayerPrefs.SetString("run", JsonUtility.ToJson(this)); PlayerPrefs.Save(); }
+        public void Save() { if (Net.On || coop > 0 || Coop.Starting) return; rows = Rows; PlayerPrefs.SetString("run", JsonUtility.ToJson(this)); PlayerPrefs.Save(); }
         public static RunState Load() { var s = PlayerPrefs.GetString("run", ""); if (s.Length < 5) return null; try { var r = JsonUtility.FromJson<RunState>(s); return r == null || r.weapons == null || r.weapons.Length < 6 ? null : r.Fit(); } catch { return null; } }
         /// <summary>Runs saved before the new guns existed have a shorter list.</summary>
-        RunState Fit() { if (weapons.Length < GameTuning.Guns) Array.Resize(ref weapons, GameTuning.Guns); return this; }
+        RunState Fit() { if (weapons.Length < GameTuning.Guns) Array.Resize(ref weapons, GameTuning.Guns); if (curses == null) curses = new List<string>(); Stretch(rows == 0 ? 7 : rows); return this; }
+        /// <summary>A run saved when the road had another length: put the car at the same share of the way, on the nearest stop of the new map, with a road behind it that leads there.</summary>
+        void Stretch(int was)
+        {
+            rows = Rows; if (was == Rows || was < 3) return; if (finale) { row = Rows - 1; col = 2; path.Clear(); return; } if (row < 0) { path.Clear(); return; }
+            int to = row >= was - 2 ? Rows - 2 : Mathf.Clamp(Mathf.RoundToInt(row * (Rows - 1f) / (was - 1)), 0, Rows - 3); var g = Map(); int c = -1; for (int k = 0; k < Cols; k++) if (g[to, k] != null && (c < 0 || Mathf.Abs(k - col) < Mathf.Abs(c - col))) c = k;
+            row = to; col = c; path.Clear(); path.Add(c); for (int y = to - 1; y >= 0; y--) { int from = -1; for (int k = 0; k < Cols; k++) if (g[y, k] != null && g[y, k].next.Contains(c) && (from < 0 || Mathf.Abs(k - c) < Mathf.Abs(from - c))) from = k; c = from; path.Insert(0, c); }
+        }
+        /// <summary>The furthest anyone has come, counted in stops of today's road. Records from the shorter road are converted.</summary>
+        public static int Best { get { int old = PlayerPrefs.GetInt("best", 0); return Mathf.Max(PlayerPrefs.GetInt("best_stop", 0), old / 7 * Rows + Mathf.RoundToInt(old % 7 * (Rows - 1) / 6f)); } }
         /// <summary>A random gun to offer. Unlocked ones turn up twice as often; daily runs stay the same for everyone.</summary>
         public int Gun(System.Random r) { if (daily) return r.Next(GameTuning.Base); var x = Career.Exotics(); int i = r.Next(GameTuning.Base + x.Count * 2); return i < GameTuning.Base ? i : x[(i - GameTuning.Base) / 2]; }
         public static void Delete() { if (Net.On) return; /* your solo run is safe */ PlayerPrefs.DeleteKey("run"); PlayerPrefs.Save(); }
     }
 
     public class Choice { public string label; public Func<RunState, bool> can; public Func<RunState, System.Random, string> act; }
-    public class RoadEvent
+    public partial class RoadEvent
     {
         public string title, text; public Choice[] choices;
         static Choice Ch(string l, Func<RunState, System.Random, string> a, Func<RunState, bool> can = null) { return new Choice { label = l, act = a, can = can }; }
         static string Give(RunState s, System.Random r, Rarity q) { var pool = Upgrade.Pool(s.daily); for (int i = 0; i < 300; i++) { var u = pool[r.Next(pool.Length)]; if (u.rarity == q && s.Count(u.id) < u.max) { int had = s.Count(u.id); s.ups.Add(u.id); return "You got " + u.name + ". " + u.TextAt(had) + "."; } } s.scrap += 60; return "Nothing useful left, so you sold it for 60 scrap."; }
 
-        public static readonly RoadEvent[] All =
+        public static readonly RoadEvent[] All = Join(new[]
         {
             new RoadEvent { title = "STRANDED HAULER", text = "A cargo truck sits jackknifed across the road. The driver waves you down. Its trailer is still full.", choices = new[] {
                 Ch("Tow him out. Lose 30 scrap, he'll owe you.", (s, r) => { s.scrap -= 30; return Give(s, r, Rarity.Rare); }, s => s.scrap >= 30), Ch("Rob him. He's armed: lose 12% armor.", (s, r) => { s.Heal(-.12f); s.scrap += 70; return "He got three shots off. You got 70 scrap."; }), Ch("Drive past.", (s, r) => "You keep your eyes on the road.") } },
@@ -216,13 +234,13 @@ namespace SlagBowl
                 Ch("Offer 50 scrap.", (s, r) => { s.scrap -= 50; return Give(s, r, r.NextDouble() < .35 ? Rarity.Epic : Rarity.Rare); }, s => s.scrap >= 50), Ch("Offer blood. Lose 20% armor.", (s, r) => { s.Heal(-.2f); return Give(s, r, r.NextDouble() < .25 ? Rarity.Epic : Rarity.Rare); }, s => s.hp > .25f), Ch("Take some hubcaps. +25 scrap.", (s, r) => { s.scrap += 25; return "They clink at you accusingly."; }) } },
             new RoadEvent { title = "ABANDONED GARAGE", text = "The lights still work, and so does the lift. You have time to do one thing properly.", choices = new[] {
                 Ch("Repair 30% armor.", (s, r) => { s.Heal(.3f); return "Good as almost new."; }), Ch("Strip it for parts. A common upgrade.", (s, r) => Give(s, r, Rarity.Common)), Ch("Sell the lift. +45 scrap.", (s, r) => { s.scrap += 45; return "Somebody is going to be furious."; }) } },
-        };
+        }, More());
     }
 
     /// <summary>Gang members. Cost is spent from a fight's threat budget.</summary>
     public class EnemyKind
     {
-        public string name; public int car, weapon = -1, minDepth, paint; public float hp, dmg = 1, cost = 1, speed = 1, near = 0; public bool gun, bomb, harpoon; public int heli;
+        public string name; public int car, weapon = -1, minDepth, paint; public float hp, dmg = 1, cost = 1, speed = 1, near = 0; public bool gun, bomb, harpoon; public int heli; public Role role;
         public static readonly EnemyKind[] All =
         {
             new EnemyKind { name = "Scrapper", car = 1, hp = 62, cost = 1, paint = 8, speed = .95f },
@@ -235,11 +253,20 @@ namespace SlagBowl
             new EnemyKind { name = "Cannoneer", car = 2, hp = 170, cost = 3.2f, paint = 8, weapon = 2, minDepth = 8, near = 32 },
             new EnemyKind { name = "Dune Rat", car = 6, hp = 50, cost = 1.1f, paint = 8, gun = true, minDepth = 1, speed = 1.08f, near = 12 },
             new EnemyKind { name = "Bulldozer", car = 8, hp = 210, cost = 3f, paint = 8, minDepth = 6, speed = .9f },
-            new EnemyKind { name = "Chopper", car = 0, hp = 125, cost = 2.8f, paint = 8, heli = 1, minDepth = RunState.Rows, near = 25 },
-            new EnemyKind { name = "Missile Chopper", car = 0, hp = 165, cost = 3.8f, paint = 8, heli = 2, minDepth = RunState.Rows * 2, near = 38 },
+            new EnemyKind { name = "Chopper", car = 0, hp = 125, cost = 2.8f, paint = 8, heli = 1, minDepth = RunState.Span, near = 25 },
+            new EnemyKind { name = "Missile Chopper", car = 0, hp = 165, cost = 3.8f, paint = 8, heli = 2, minDepth = RunState.Span * 2, near = 38 },
             new EnemyKind { name = "Hunter", car = 5, hp = 230, cost = 4, paint = 5, weapon = 5, gun = true, minDepth = 11, near = 28 },
+            // the ones with a job (Crafty.cs)
+            new EnemyKind { name = "Thief", car = 6, hp = 62, dmg = .45f, cost = 1.7f, paint = 8, role = Role.Thief, minDepth = 2, speed = 1.06f },
+            new EnemyKind { name = "Sapper", car = 9, hp = 105, cost = 2.2f, paint = 8, role = Role.Sapper, gun = true, minDepth = 3, speed = 1.04f, near = 16 },
+            new EnemyKind { name = "Stalker", car = 7, hp = 115, dmg = 1.35f, cost = 2.4f, paint = 8, role = Role.Stalker, minDepth = 4, speed = 1.04f },
+            new EnemyKind { name = "Fixer", car = 3, hp = 125, cost = 2.4f, paint = 8, role = Role.Fixer, minDepth = 5, speed = 1.1f, near = 24 },
+            new EnemyKind { name = "Spotter", car = 4, hp = 85, cost = 2.4f, paint = 8, role = Role.Spotter, minDepth = 6, near = 44 },
+            new EnemyKind { name = "Aegis", car = 2, hp = 220, cost = 3.4f, paint = 8, role = Role.Aegis, gun = true, minDepth = 9, near = 14 },
         };
+        /// <summary>The prize of a convoy. Never picked for an ordinary gang.</summary>
+        public static readonly EnemyKind Hauler = new EnemyKind { name = "Hauler", car = 5, hp = 330, cost = 7, paint = 1, role = Role.Hauler, speed = .92f, near = 30 };
         public static readonly string[] Affix = { "ARMORED", "FRENZIED", "BLAZING", "MENDING" };
-        public static readonly string[] BossName = { "THE FOREMAN", "THE HARBORMASTER", "THE LANDLORD", "THE MELTER" }; public static readonly int[] BossCar = { 3, 2, 5, 5 }; public static readonly float[] BossHp = { 900, 1500, 2100, 2800 };
+        public static readonly string[] BossName = { "THE FOREMAN", "THE HARBORMASTER", "THE LANDLORD", "THE MELTER" }; public static readonly int[] BossCar = { 3, 2, 5, 5 }; public static readonly float[] BossHp = { 950, 1700, 2450, 3300 };
     }
 }
